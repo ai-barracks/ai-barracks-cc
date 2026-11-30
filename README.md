@@ -138,7 +138,7 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
 | ![History](docs/screenshots/07-history.png) | ![터미널 출력 보관](docs/screenshots/08-terminal-archive.png) |
 
 - 세션 파일을 Task · Log · Decisions · Wiki Extractions로 나눠 보여 줍니다. 상태와 클라이언트로 거르고, 빈 세션은 숨깁니다.
-- **Continue**로 다른 CLI에서 그 세션을 이어받습니다. aib 1.7.0 이상이면 바로 시작하지 않고 **인계 시트**가 뜹니다: 이전 세션 요약, aib가 같은 배럭에서 고른 관련 근거(다른 시점의 결정·실패·반례 — 체크해서 넣고 빼기), 직접 추가할 파일, 현재 방식 대비 인계 크기. 시작하면 `aib handoff --write`로 만든 인계 파일을 새 에이전트가 먼저 읽습니다. aib가 그보다 낮거나 근거를 못 가져오면 예전처럼 세션 파일 전체를 읽게 하는 "기존 방식으로 이어가기"를 씁니다.
+- **Continue**로 다른 CLI에서 그 세션을 이어받습니다. aib 1.7.0 이상이면 바로 시작하지 않고 **인계 시트**가 뜹니다: 이전 세션 요약, aib가 같은 배럭에서 고른 관련 근거(다른 시점의 결정·실패·반례 — 체크해서 넣고 빼기), 직접 추가할 파일, 현재 방식 대비 인계 크기. 시작하면 `aib handoff --write`로 만든 인계 파일을 새 에이전트가 먼저 읽습니다. aib가 그보다 낮거나 근거를 못 가져오면 예전처럼 세션 파일 전체를 읽게 하는 "기존 방식으로 이어가기"를 씁니다. 왜 이렇게 만들었는지는 aib README의 [설계 노트: HyperHarness를 읽고 우리 식으로 바꾼 것](https://github.com/ai-barracks/ai-barracks#설계-노트-hyperharness를-읽고-우리-식으로-바꾼-것)에 있습니다.
 - 종료 뒤 봉인과 달라진 세션 파일에는 경고가 뜹니다(`aib sessions seal`로 승인).
 - 닫은 터미널의 출력은 텍스트로 보관되어 다시 읽고 배럭 `sessions/`로 내보낼 수 있습니다(14일 보관).
 
@@ -199,7 +199,7 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
 **요구 사항**
 
 - Apple Silicon Mac, macOS 14 이상
-- [`aib`](https://github.com/ai-barracks/ai-barracks) CLI 1.6.0 이상(**1.6.2 권장** — 앱이 터미널과 같은 claude·codex를 찾고 없으면 설치를 묻는 것, Codex hook 전역 설치, `aib update`)과 등록된 배럭 하나 이상. 새 맥에서는 `aib doctor`로 aib가 실행할 claude·codex와 hook 상태를 먼저 확인하세요. 새 aib가 나오면 사이드바의 aib 버전 아래에 업데이트 버튼이 나옵니다
+- [`aib`](https://github.com/ai-barracks/ai-barracks) CLI 1.6.0 이상(**1.7.0 권장** — History › Continue 인계 시트는 1.7.0부터, 앱이 터미널과 같은 claude·codex를 찾고 없으면 설치를 묻는 것, Codex hook 전역 설치, `aib update`)과 등록된 배럭 하나 이상. 새 맥에서는 `aib doctor`로 aib가 실행할 claude·codex와 hook 상태를 먼저 확인하세요. 새 aib가 나오면 사이드바의 aib 버전 아래에 업데이트 버튼이 나옵니다
   ```bash
   brew tap ai-barracks/ai-barracks
   brew install ai-barracks/ai-barracks/ai-barracks
