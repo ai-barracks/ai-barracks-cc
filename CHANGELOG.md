@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **History › Continue 인계 시트**(aib 1.7.0 `aib handoff`): Continue가 바로 `aib start`를 띄우지 않고 시트를 엶 — 이전 세션 요약(Task·최근 Log·Decisions·Blockers·Retries), aib가 같은 배럭에서 고른 관련 근거(다른 시점의 사례를 나란히, 기본 선택은 aib가 정함), 검색어 수정·재검색, 근거 체크 해제·직접 추가(배럭 안 일반 파일만), 현재 방식 대비 인계 크기. 시작하면 `aib handoff --write`로 인계 파일을 쓰고 그 파일을 가리키는 프롬프트로 에이전트를 띄움. 미리보기 뒤 세션이나 고른 근거가 바뀌었으면(aib exit 2) 다시 불러옴. aib 1.6.x(`Unknown command: handoff`)·새 schema·검색 실패·20초 시간 초과는 "기존 방식으로 이어가기"(이전 프롬프트 그대로)로. aib 출력은 로그인 셸의 stderr가 섞여 오므로 `schema == 1`인 마지막 JSON 줄만 읽음. HO-01~04
+
 ## [2.2.1] - 2026-11-25
 
 Codex의 정리하고 닫기, 새 맥에서 앱이 claude·codex를 못 찾거나 터미널과 다른 것을 쓰던 문제, aib 업데이트 알림. aib 1.6.2와 함께 쓰면 Codex hook이 전역으로 설치되고 없는 CLI는 설치를 묻습니다.

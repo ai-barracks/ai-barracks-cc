@@ -138,7 +138,7 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
 | ![History](docs/screenshots/07-history.png) | ![터미널 출력 보관](docs/screenshots/08-terminal-archive.png) |
 
 - 세션 파일을 Task · Log · Decisions · Wiki Extractions로 나눠 보여 줍니다. 상태와 클라이언트로 거르고, 빈 세션은 숨깁니다.
-- **Continue**로 다른 CLI에서 그 세션을 이어받습니다(`aib hook continue`).
+- **Continue**로 다른 CLI에서 그 세션을 이어받습니다. aib 1.7.0 이상이면 바로 시작하지 않고 **인계 시트**가 뜹니다: 이전 세션 요약, aib가 같은 배럭에서 고른 관련 근거(다른 시점의 결정·실패·반례 — 체크해서 넣고 빼기), 직접 추가할 파일, 현재 방식 대비 인계 크기. 시작하면 `aib handoff --write`로 만든 인계 파일을 새 에이전트가 먼저 읽습니다. aib가 그보다 낮거나 근거를 못 가져오면 예전처럼 세션 파일 전체를 읽게 하는 "기존 방식으로 이어가기"를 씁니다.
 - 종료 뒤 봉인과 달라진 세션 파일에는 경고가 뜹니다(`aib sessions seal`로 승인).
 - 닫은 터미널의 출력은 텍스트로 보관되어 다시 읽고 배럭 `sessions/`로 내보낼 수 있습니다(14일 보관).
 
@@ -274,6 +274,7 @@ VERSION_LABEL=2.0.0 VARIANT=release ./scripts/package-app.sh   # dist/release/AI
 - Apple 공증이 없는 ad-hoc 서명입니다(위 `xattr` 단계 필요). arm64 빌드만 배포합니다.
 - v1에서 일부만 옮긴 것([docs/PARITY.md](docs/PARITY.md) P06~P08): 실행 중 출력은 데몬 메모리에만 있고 터미널을 닫거나 프로그램이 끝날 때 보관됩니다(v1은 약 1초마다 디스크에 저장). 보관한 출력은 텍스트로만 다시 보고(색 재현 없음), 보관된 터미널의 폴더에서 새 셸을 바로 열 수 없습니다. v1 설정은 Quick Command·글꼴 크기·줄 간격·커서·모델 프로필만 가져오고, 글꼴 이름·테마·터미널 목록·v1 보관 기록은 가져오지 않습니다.
 - 터미널을 넓혀도 Claude·Codex가 이미 출력한 대화는 그때 폭으로 줄바꿈된 채 남습니다.
+- 인계 시트의 근거 검색은 단어 겹침과 배럭의 동의어 표(`wiki/Aliases.md`) 기반이라, 표에 없는 표현은 놓칠 수 있습니다(시트의 "근거 직접 추가"로 보완).
 - 그 밖의 항목은 [docs/known-issues.md](docs/known-issues.md)에 있습니다.
 
 ## 🔗 관련 프로젝트
