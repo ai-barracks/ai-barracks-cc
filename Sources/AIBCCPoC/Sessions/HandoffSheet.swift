@@ -27,6 +27,8 @@ struct HandoffSheet: View {
     @State private var note: String?
     @State private var generation = 0
     @State private var starting = false
+    /// Set when the sheet closes: a write still in flight must not start an agent.
+    @State private var closed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
@@ -38,6 +40,7 @@ struct HandoffSheet: View {
         .padding(Tokens.Spacing.l)
         .frame(width: AppConstants.Handoff.sheetWidth, height: AppConstants.Handoff.sheetHeight)
         .task { await load(query: nil) }
+        .onDisappear { closed = true }
     }
 
     @ViewBuilder private var content: some View {
@@ -58,6 +61,7 @@ struct HandoffSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .disabled(starting)  // what is shown is what gets written
         }
     }
 
@@ -107,7 +111,7 @@ struct HandoffSheet: View {
         Toggle(isOn: Binding(get: { picked.contains(item.id) },
                              set: { on in if on { picked.insert(item.id) } else { picked.remove(item.id) } })) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.text).font(Tokens.Font.body).lineLimit(3).help(item.text)
+                Text(Self.dated(item)).font(Tokens.Font.body).lineLimit(3).help(item.text)
                 Text("\(item.path):\(item.line)\(item.matched.isEmpty ? "" : " · 겹친 말: " + item.matched.joined(separator: ", "))")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1)
             }
@@ -135,13 +139,18 @@ struct HandoffSheet: View {
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
             }
             Spacer()
-            Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("취소") { closed = true; dismiss() }.keyboardShortcut(.cancelAction)
             switch phase {
             case .ready: Button("시작") { Task { await start() } }.keyboardShortcut(.defaultAction).disabled(starting)
             case .unsupported, .failed: Button("기존 방식으로 이어가기") { startLegacy() }.keyboardShortcut(.defaultAction)
             case .loading: Button("시작") {}.disabled(true)
             }
         }
+    }
+
+    /// "[date] text" unless the text already starts with that date (aib's date_tag).
+    static func dated(_ item: HandoffPreview.Item) -> String {
+        item.date.isEmpty || item.text.hasPrefix("[" + item.date) ? item.text : "[\(item.date)] \(item.text)"
     }
 
     private func kb(_ bytes: Int) -> String { bytes < 1024 ? "\(bytes) B" : String(format: "%.1f KB", Double(bytes) / 1024) }
@@ -172,12 +181,14 @@ struct HandoffSheet: View {
     }
 
     private func start() async {
-        guard case let .ready(preview) = phase, !starting else { return }
+        guard case let .ready(preview) = phase, !starting, !closed else { return }
         starting = true
         defer { starting = false }
+        let mine = generation
         let order = preview.groups.flatMap(\.items).map(\.id).filter { picked.contains($0) }
         let result = await HandoffClient.write(sessionID: target.sessionID, previewID: preview.previewID,
                                                picked: order, added: added, in: barrack, runner: runner)
+        guard !closed, mine == generation else { return }  // cancelled, or the preview was replaced meanwhile
         switch result {
         case let .success(written):
             _ = workspace.runInPane(title: "continue", command: SessionRecords.handoffContinueCommand(client: target.client, prompt: written.prompt),

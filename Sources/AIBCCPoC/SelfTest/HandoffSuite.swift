@@ -49,7 +49,10 @@ struct HandoffSuite {
             failures.append("failure message")
         }
         if kind("", AppConstants.ChildProcess.unknownStatus) != .failure(.failed("시간 초과")) { failures.append("timeout (HO-07)") }
-        if kind(Self.preview, 3) == .failure(.unsupported) { failures.append("exit 3 is a failure, not old aib") }
+        if case .failure(.failed) = kind(Self.preview, 3) {} else { failures.append("exit 3 must be .failed") }
+        if case .failure(.failed) = kind("[ERR]  handoff: --add: no such file: wiki/stale_preview.md", 1) {} else {
+            failures.append("a path containing stale_preview is not stale")
+        }
         return check("HO-02", "판정 순서: 정상 JSON → 옛 aib·새 schema(폴백) → stale(exit 2) → 실패·시간 초과", failures, start)
     }
 
@@ -76,14 +79,25 @@ struct HandoffSuite {
         var failures: [String] = []
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-ho-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
-        try? FileManager.default.createDirectory(at: root.appendingPathComponent("wiki/topics"), withIntermediateDirectories: true)
-        try? "x".write(to: root.appendingPathComponent("wiki/topics/a.md"), atomically: true, encoding: .utf8)
-        try? FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link.md"), withDestinationURL: root.appendingPathComponent("wiki/topics/a.md"))
+        let outside = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-ho-out-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: outside) }
+        do {
+            let fm = FileManager.default
+            try fm.createDirectory(at: root.appendingPathComponent("wiki/topics"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+            try "x".write(to: root.appendingPathComponent("wiki/topics/a.md"), atomically: true, encoding: .utf8)
+            try "secret".write(to: outside.appendingPathComponent("private.md"), atomically: true, encoding: .utf8)
+            try fm.createSymbolicLink(at: root.appendingPathComponent("link.md"), withDestinationURL: root.appendingPathComponent("wiki/topics/a.md"))
+            try fm.createSymbolicLink(at: root.appendingPathComponent("external"), withDestinationURL: outside)
+        } catch { failures.append("fixture: \(error)") }
         let base = root.path
         if HandoffClient.addProblem("wiki/topics/a.md", barrack: base) != nil { failures.append("regular file refused") }
-        for bad in ["/etc/hosts", "../x.md", "wiki/../../x.md", "missing.md", "link.md", "wiki", ""] where HandoffClient.addProblem(bad, barrack: base) == nil {
+        for bad in ["/etc/hosts", "../x.md", "wiki/../../x.md", "missing.md", "link.md", "wiki", "", "external/private.md"] where HandoffClient.addProblem(bad, barrack: base) == nil {
             failures.append("accepted \(bad)")
         }
-        return check("HO-04", "직접 추가 경로 = 배럭 안 상대 경로의 일반 파일만(절대·..·없음·링크·폴더 거부)", failures, start)
+        let item = HandoffPreview.Item(id: "a:1", path: "a", line: 1, date: "2026-11-13", kind: "wiki", text: "native", score: 1, matched: [], renderBytes: 1)
+        let dated = HandoffPreview.Item(id: "a:2", path: "a", line: 2, date: "2026-11-30", kind: "wiki", text: "[2026-11-30] x", score: 1, matched: [], renderBytes: 1)
+        if HandoffSheet.dated(item) != "[2026-11-13] native" || HandoffSheet.dated(dated) != "[2026-11-30] x" { failures.append("date tag") }
+        return check("HO-04", "직접 추가 = 배럭 안 일반 파일만(절대·..·없음·링크·폴더·링크 폴더로 밖 거부), 날짜 표시", failures, start)
     }
 }

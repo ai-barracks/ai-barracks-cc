@@ -93,7 +93,7 @@ enum HandoffClient {
     static func classify<T: Decodable>(output: String, status: Int32, as type: T.Type) -> Result<T, HandoffError> {
         if status == 0, let value = parse(output, as: type) { return .success(value) }
         if output.contains("Unknown command: handoff") || hasNewerSchema(output) { return .failure(.unsupported) }
-        if status == 2 || output.contains("stale_preview") { return .failure(.stale) }
+        if status == 2 { return .failure(.stale) }  // the contract, never a word in a message (a path may contain it)
         let last = output.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
         if status == AppConstants.ChildProcess.unknownStatus { return .failure(.failed("시간 초과")) }
         return .failure(.failed(String((last ?? "종료 코드 \(status)").prefix(240))))
@@ -133,8 +133,13 @@ enum HandoffClient {
         if trimmed.isEmpty { return "경로를 입력하세요" }
         if trimmed.hasPrefix("/") || trimmed.split(separator: "/").contains("..") { return "배럭 안의 상대 경로만 넣을 수 있습니다" }
         let url = URL(fileURLWithPath: barrack).appendingPathComponent(trimmed)
+        // attributesOfItem does not follow a final symlink (lstat).
         guard let type = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType else { return "파일이 없습니다" }
-        return type == .typeRegular ? nil : "일반 파일만 넣을 수 있습니다(심볼릭 링크·폴더 제외)"
+        guard type == .typeRegular else { return "일반 파일만 넣을 수 있습니다(심볼릭 링크·폴더 제외)" }
+        // A symlinked folder on the way must not lead outside the barrack.
+        let root = URL(fileURLWithPath: barrack).resolvingSymlinksInPath().standardizedFileURL.path
+        let real = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        return real == root || real.hasPrefix(root + "/") ? nil : "배럭 밖을 가리키는 경로입니다"
     }
 
     private struct SchemaProbe: Decodable { let schema: Int }
