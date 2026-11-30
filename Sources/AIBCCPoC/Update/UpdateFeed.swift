@@ -79,15 +79,13 @@ enum UpdateFeed {
         }.first
     }
 
-    static func fetch(from url: URL, userAgent: String) async throws -> ReleaseInfo {
-        var request = URLRequest(url: url, timeoutInterval: 20)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-            throw UpdateError.feed("HTTP \(http.statusCode)")
+    static func fetch(from url: URL, userAgent: String, tokens: GitHubAPI.TokenSource = .shared,
+                      send: GitHubAPI.Send = GitHubAPI.liveSend) async throws -> ReleaseInfo {
+        let reply = try await GitHubAPI.get(url, userAgent: userAgent, tokens: tokens, send: send)
+        if let http = reply.response, http.statusCode != 200 {
+            throw GitHubAPI.failure(http, authenticated: reply.authenticated)
         }
-        guard let release = parse(data) else { throw UpdateError.feed("릴리스 정보를 읽지 못했습니다") }
+        guard let release = parse(reply.data) else { throw UpdateError.feed("릴리스 정보를 읽지 못했습니다") }
         return release
     }
 }
@@ -95,10 +93,13 @@ enum UpdateFeed {
 enum UpdateError: Error, Equatable {
     case feed(String), download(String), hashMismatch, archive(String), wrongBundle(String)
     case notWritable(String), swap(String)
+    /// GitHub's request limit; the text already says when to try again.
+    case rateLimited(String)
 
     var message: String {
         switch self {
         case let .feed(why): "최신 버전을 확인하지 못했습니다 (\(why))"
+        case let .rateLimited(why): "최신 버전을 확인하지 못했습니다. \(why)"
         case let .download(why): "내려받지 못했습니다 (\(why))"
         case .hashMismatch: "내려받은 파일이 SHA256SUMS와 다릅니다. 설치하지 않았습니다."
         case let .archive(why): "압축을 풀지 못했습니다 (\(why))"

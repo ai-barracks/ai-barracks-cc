@@ -197,6 +197,10 @@ enum AppConstants {
         /// After launch, so the first check never slows the start.
         static let firstCheckDelay: Duration = .seconds(10)
         static let checkInterval: Duration = .seconds(24 * 3600)
+        /// One GitHub API request (the latest-release lookups).
+        static let requestTimeout: TimeInterval = 20
+        /// `gh auth token` in the login shell; past this, check without a token.
+        static let tokenTimeout: TimeInterval = 10
         /// After "aib 업데이트": reread `aib version` this often, this many times.
         static let aibWatchInterval: Duration = .seconds(5)
         static let aibWatchRounds = 120

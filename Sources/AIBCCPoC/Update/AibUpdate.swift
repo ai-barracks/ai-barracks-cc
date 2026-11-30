@@ -56,12 +56,9 @@ final class AibUpdate {
     func check(feed: URL? = AibUpdate.feed) async {
         await refreshInstalled()
         guard let feed else { return }
-        var request = URLRequest(url: feed, timeoutInterval: 20)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("AIBCommandCenter", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return }
-        if let http = response as? HTTPURLResponse, http.statusCode != 200 { return }
-        if let version = Self.parse(data) { newest = version }
+        guard let reply = try? await GitHubAPI.get(feed, userAgent: "AIBCommandCenter") else { return }
+        if let http = reply.response, http.statusCode != 200 { return }
+        if let version = Self.parse(reply.data) { newest = version }
     }
 
     /// After the button: reread the installed aib until it is the newest

@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- **업데이트 확인이 GitHub 요청 한도에 덜 걸림**: 2.3.0 출시 직후 "최신 버전을 확인하지 못했습니다 (HTTP 403)"만 뜸 — 토큰 없는 GitHub API는 같은 네트워크 주소에서 시간당 60회까지라 다른 도구와 나눠 씀. 이제 `GH_TOKEN`·`GITHUB_TOKEN`, 없으면 로그인 셸의 `gh auth token`으로 사용자 토큰을 붙여(한도 시간당 5,000회) 묻고, 토큰은 https `api.github.com`에만 보냄(로컬 테스트 피드·내려받기 주소에는 안 붙임). GitHub가 토큰을 거부하면(401) 빼고 다시 물음. 그래도 막히면(403·429) 다시 확인할 시각(`X-RateLimit-Reset`, 또는 `Retry-After` 초)과, 토큰이 없을 때는 `gh auth login` 안내를 보여 줌. aib 최신 버전 확인도 같은 경로. UP-01d
+
 ## [2.3.0] - 2026-11-30
 
 History › Continue가 이전 세션 파일 전체 대신 **요약 + 같은 배럭의 관련 근거**를 넘깁니다. aib 1.7.0(`aib handoff`)이 필요하고, 그보다 낮으면 예전 Continue로 동작합니다.
