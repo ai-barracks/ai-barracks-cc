@@ -177,6 +177,13 @@ enum SessionRecords {
         return (start + [AgentLauncher.shellQuote(prompt)]).joined(separator: " ")
     }
 
+    /// Continue from a handoff file (aib 1.7.0 `aib handoff --write`): the
+    /// prompt aib printed, which points the agent at that file first.
+    static func handoffContinueCommand(client: String, prompt: String, skipPermissions: Bool = false) -> String {
+        let start = ["aib", "start", client] + (skipPermissions ? ["--skip-permissions"] : [])
+        return (start + [AgentLauncher.shellQuote(prompt)]).joined(separator: " ")
+    }
+
     static func monitorCommand(sessionID: String) -> String {
         let file = AgentLauncher.shellQuote("sessions/\(sessionID).md")
         return "while true; do clear; printf '=== %s (3초마다 새로고침, Ctrl+C로 종료) ===\\n' "

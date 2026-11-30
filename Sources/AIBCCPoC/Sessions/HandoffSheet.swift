@@ -1,0 +1,199 @@
+import SwiftUI
+
+/// Which session to continue with which agent (the History Continue menu).
+struct HandoffTarget: Identifiable, Equatable {
+    let sessionID: String
+    let client: String
+    var id: String { sessionID + "|" + client }
+}
+
+/// History › Continue (aib 1.7.0+): the previous session's summary and the
+/// evidence aib picked from this barrack; the user keeps or drops each item,
+/// may add a file, and the next agent starts from the written handoff file.
+/// An older aib, or any failure, falls back to the old Continue.
+struct HandoffSheet: View {
+    let workspace: WorkspaceModel
+    let target: HandoffTarget
+    let barrack: String
+    var runner: HandoffClient.Runner = HandoffClient.liveRunner
+    @Environment(\.dismiss) private var dismiss
+
+    enum Phase: Equatable { case loading, ready(HandoffPreview), unsupported, failed(String) }
+    @State private var phase = Phase.loading
+    @State private var query = ""
+    @State private var picked: Set<String> = []
+    @State private var added: [String] = []
+    @State private var addField = ""
+    @State private var note: String?
+    @State private var generation = 0
+    @State private var starting = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
+            Text("이어가기: \(target.client)").font(Tokens.Font.title)
+            Text(target.sessionID).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
+            content
+            footer
+        }
+        .padding(Tokens.Spacing.l)
+        .frame(width: AppConstants.Handoff.sheetWidth, height: AppConstants.Handoff.sheetHeight)
+        .task { await load(query: nil) }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch phase {
+        case .loading:
+            ProgressView("근거를 찾는 중…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .unsupported:
+            fallback("이 기능은 aib \(HandoffClient.minimumAib) 이상이 필요합니다.")
+        case let .failed(message):
+            fallback("근거를 가져오지 못했습니다: \(message)")
+        case let .ready(preview):
+            ScrollView {
+                VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
+                    summary(preview.summary)
+                    queryRow
+                    evidence(preview)
+                    addRow
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func fallback(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
+            Text(message).foregroundStyle(Tokens.textSecondary)
+            Text("기존 방식은 이전 세션 파일 전체를 에이전트가 읽게 합니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func summary(_ s: HandoffPreview.Summary) -> some View {
+        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
+            Text("이전 세션 요약").font(Tokens.Font.bodyMedium)
+            if !s.task.isEmpty { Text("Task: \(s.task)").font(Tokens.Font.body).textSelection(.enabled) }
+            ForEach([("최근 Log", s.log), ("Decisions", s.decisions), ("Blockers", s.blockers), ("Retries", s.retries)], id: \.0) { title, items in
+                if !items.isEmpty {
+                    Text(title).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+                    ForEach(Array(items.enumerated()), id: \.offset) { Text("· \($0.element)").font(Tokens.Font.meta).lineLimit(2) }
+                }
+            }
+        }
+    }
+
+    private var queryRow: some View {
+        HStack {
+            TextField("무엇을 이어서 하나요? (검색어)", text: $query).onSubmit { Task { await load(query: query) } }
+            Button("재검색") { Task { await load(query: query) } }
+        }
+    }
+
+    @ViewBuilder private func evidence(_ preview: HandoffPreview) -> some View {
+        Text("관련 근거").font(Tokens.Font.bodyMedium)
+        if preview.groups.isEmpty {
+            Text("관련 근거를 찾지 못했습니다. 요약만 넘깁니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+        }
+        ForEach(preview.groups) { group in
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(group.topic) — \(group.path)").font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
+                ForEach(group.items) { item in itemRow(item) }
+            }
+        }
+    }
+
+    private func itemRow(_ item: HandoffPreview.Item) -> some View {
+        Toggle(isOn: Binding(get: { picked.contains(item.id) },
+                             set: { on in if on { picked.insert(item.id) } else { picked.remove(item.id) } })) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.text).font(Tokens.Font.body).lineLimit(3).help(item.text)
+                Text("\(item.path):\(item.line)\(item.matched.isEmpty ? "" : " · 겹친 말: " + item.matched.joined(separator: ", "))")
+                    .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1)
+            }
+        }
+        .toggleStyle(.checkbox)
+    }
+
+    private var addRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                TextField("근거 직접 추가 (배럭 안 파일 경로)", text: $addField).onSubmit(addPath)
+                Button("추가", action: addPath)
+            }
+            if let addProblem = note { Text(addProblem).font(Tokens.Font.meta).foregroundStyle(Tokens.orange) }
+            ForEach(added, id: \.self) { path in
+                HStack { Text(path).font(Tokens.Font.meta); Button("빼기") { added.removeAll { $0 == path } }.buttonStyle(.link) }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack {
+            if case let .ready(p) = phase {
+                Text("현재 방식 약 \(kb(p.estimate.currentBytes)) → 인계(기본 선택) 약 \(kb(p.estimate.handoffBytes))")
+                    .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+            }
+            Spacer()
+            Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
+            switch phase {
+            case .ready: Button("시작") { Task { await start() } }.keyboardShortcut(.defaultAction).disabled(starting)
+            case .unsupported, .failed: Button("기존 방식으로 이어가기") { startLegacy() }.keyboardShortcut(.defaultAction)
+            case .loading: Button("시작") {}.disabled(true)
+            }
+        }
+    }
+
+    private func kb(_ bytes: Int) -> String { bytes < 1024 ? "\(bytes) B" : String(format: "%.1f KB", Double(bytes) / 1024) }
+
+    private func addPath() {
+        let path = addField.trimmingCharacters(in: .whitespaces)
+        if let problem = HandoffClient.addProblem(path, barrack: barrack) { note = problem; return }
+        if !added.contains(path) { added.append(path) }
+        addField = ""
+        note = nil
+    }
+
+    private func load(query: String?) async {
+        generation += 1
+        let mine = generation
+        phase = .loading
+        let result = await HandoffClient.preview(sessionID: target.sessionID, query: query, in: barrack, runner: runner)
+        guard mine == generation else { return }  // a newer search replaced this one
+        switch result {
+        case let .success(preview):
+            phase = .ready(preview)
+            picked = Set(preview.defaultPicks)
+            if query == nil { self.query = preview.query }
+        case .failure(.unsupported): phase = .unsupported
+        case .failure(.stale): phase = .failed("근거가 바뀌었습니다")
+        case let .failure(.failed(message)): phase = .failed(message)
+        }
+    }
+
+    private func start() async {
+        guard case let .ready(preview) = phase, !starting else { return }
+        starting = true
+        defer { starting = false }
+        let order = preview.groups.flatMap(\.items).map(\.id).filter { picked.contains($0) }
+        let result = await HandoffClient.write(sessionID: target.sessionID, previewID: preview.previewID,
+                                               picked: order, added: added, in: barrack, runner: runner)
+        switch result {
+        case let .success(written):
+            _ = workspace.runInPane(title: "continue", command: SessionRecords.handoffContinueCommand(client: target.client, prompt: written.prompt),
+                                    directory: barrack)
+            dismiss()
+        case .failure(.stale):
+            note = "근거가 바뀌었습니다. 다시 불러옵니다."
+            await load(query: query)
+        case .failure(.unsupported): phase = .unsupported
+        case let .failure(.failed(message)): phase = .failed(message)
+        }
+    }
+
+    private func startLegacy() {
+        _ = workspace.runInPane(title: "continue", command: SessionRecords.continueCommand(client: target.client, sessionID: target.sessionID),
+                                directory: barrack)
+        dismiss()
+    }
+}

@@ -42,7 +42,7 @@ struct SessionHistoryView: View {
             }
         } detail: {
             if let detail {
-                SessionDetailView(detail: detail, workspace: workspace)
+                SessionDetailView(detail: detail, workspace: workspace, barrack: barrack.path)
                     .id(detail.record.id)
             } else {
                 ContentUnavailableView(filtered.isEmpty ? "표시할 세션이 없습니다" : "세션을 선택하세요", systemImage: "clock.arrow.circlepath")
@@ -172,7 +172,9 @@ private struct SessionRow: View {
 private struct SessionDetailView: View {
     let detail: SessionDetail
     let workspace: WorkspaceModel
+    let barrack: String
     @State private var showRaw = false
+    @State private var handoff: HandoffTarget?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -185,6 +187,7 @@ private struct SessionDetailView: View {
                 sections
             }
         }
+        .sheet(item: $handoff) { target in HandoffSheet(workspace: workspace, target: target, barrack: barrack) }
     }
 
     private var header: some View {
@@ -204,7 +207,8 @@ private struct SessionDetailView: View {
                 Menu("Continue") {
                     ForEach(SessionRecords.continueClients, id: \.self) { client in
                         Button(client == detail.record.clientKey ? "\(client) (같은 클라이언트)" : client) {
-                            workspace.runInPane(title: "continue", command: SessionRecords.continueCommand(client: client, sessionID: detail.record.id))
+                            // aib 1.7.0+: through the handoff sheet; it falls back to the old command itself.
+                            handoff = HandoffTarget(sessionID: detail.record.id, client: client)
                         }
                     }
                 }

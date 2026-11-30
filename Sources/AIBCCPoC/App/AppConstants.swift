@@ -271,6 +271,14 @@ enum AppConstants {
         static let hideEmptyKey = "historyHideEmpty"
     }
 
+    enum Handoff {
+        /// `aib handoff` preview/write (perl search over the barrack): a
+        /// stuck shell must not keep the sheet loading forever.
+        static let timeout: TimeInterval = 20
+        static let sheetWidth: CGFloat = 640
+        static let sheetHeight: CGFloat = 620
+    }
+
     enum Activation {
         /// Settings re-reads the schedule this often while shown (v1: 5 s).
         static let settingsRefresh: Duration = .seconds(5)
