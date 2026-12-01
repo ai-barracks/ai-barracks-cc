@@ -273,6 +273,8 @@ enum AppConstants {
 
     enum History {
         static let hideEmptyKey = "historyHideEmpty"
+        /// Characters kept before a search match in a History row's line.
+        static let snippetLead = 24
     }
 
     enum Handoff {

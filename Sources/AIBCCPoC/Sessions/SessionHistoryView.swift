@@ -10,6 +10,7 @@ struct SessionHistoryView: View {
     @State private var records: [SessionRecord] = []
     @State private var status = StatusFilter.all
     @State private var client = "all"
+    @State private var query = ""
     /// v1 hid empty sessions by default (Codex parity audit P09).
     @AppStorage(AppConstants.History.hideEmptyKey) private var hideEmpty = true
     @State private var selection: SessionRecord.ID?
@@ -35,7 +36,7 @@ struct SessionHistoryView: View {
             VStack(spacing: 0) {
                 filters
                 List(filtered, selection: $selection) { record in
-                    SessionRow(record: record, live: live(for: record)).tag(record.id)
+                    SessionRow(record: record, live: live(for: record), snippet: Self.snippet(record, query: query)).tag(record.id)
                 }
                 Text("\(filtered.count) / \(records.count)").font(Tokens.Font.meta)
                     .foregroundStyle(Tokens.textTertiary).padding(6)
@@ -68,6 +69,16 @@ struct SessionHistoryView: View {
     /// the list is at its narrowest (a minimum window with Outputs open:
     /// the bar ran over the detail, 2026-11-12 walk-through).
     private var filters: some View {
+        VStack(spacing: Tokens.Spacing.s) {
+            TextField("세션 검색 (작업·ID·기록 내용)", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .help("공백으로 나눈 단어가 모두 들어 있는 세션만 보여 줍니다(대소문자 무시)")
+            pickers
+        }
+        .padding(Tokens.Spacing.s)
+    }
+
+    private var pickers: some View {
         ViewThatFits(in: .horizontal) {
             VStack(spacing: Tokens.Spacing.s) {
                 Picker("", selection: $status) { ForEach(StatusFilter.allCases) { Text($0.label).tag($0) } }
@@ -84,7 +95,6 @@ struct SessionHistoryView: View {
                 hideEmptyToggle("빈 세션 숨김")
             }
         }
-        .padding(Tokens.Spacing.s)
     }
 
     private var clientPicker: some View {
@@ -104,14 +114,44 @@ struct SessionHistoryView: View {
     }
 
     private var filtered: [SessionRecord] {
-        Self.filter(records, status: status, client: client, hideEmpty: hideEmpty)
+        Self.filter(records, status: status, client: client, hideEmpty: hideEmpty, query: query)
     }
 
-    static func filter(_ records: [SessionRecord], status: StatusFilter, client: String, hideEmpty: Bool) -> [SessionRecord] {
-        records.filter {
-            (status == .all || $0.status == status.rawValue) && (client == "all" || $0.client == client)
-                && !(hideEmpty && $0.isEmpty)
+    static func filter(_ records: [SessionRecord], status: StatusFilter, client: String, hideEmpty: Bool,
+                       query: String = "") -> [SessionRecord] {
+        let terms = words(query)
+        return records.filter {
+            (status == .all || $0.state == status.rawValue) && (client == "all" || $0.client == client)
+                && !(hideEmpty && $0.isEmpty) && matches($0, terms)
         }
+    }
+
+    static func words(_ query: String) -> [String] {
+        query.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    /// Every word somewhere in the task, id, client or record body.
+    static func matches(_ record: SessionRecord, _ terms: [String]) -> Bool {
+        terms.allSatisfy { term in
+            [record.task, record.id, record.client, record.text].contains { $0.range(of: term, options: .caseInsensitive) != nil }
+        }
+    }
+
+    /// The record line a search word was found on when the task does not
+    /// show it (header fields and comments skipped), cut to start near it.
+    static func snippet(_ record: SessionRecord, query: String) -> String? {
+        let hidden = words(query).filter { record.task.range(of: $0, options: .caseInsensitive) == nil }
+        guard !hidden.isEmpty else { return nil }
+        for raw in record.text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("<!--") || line.hasPrefix("- **") || line.hasPrefix("#") { continue }
+            guard let found = hidden.lazy.compactMap({ line.range(of: $0, options: .caseInsensitive) }).first else { continue }
+            let text = line.hasPrefix("- ") ? String(line.dropFirst(2)) : line
+            let lead = line.distance(from: line.startIndex, to: found.lowerBound) - (line.count - text.count)
+            guard lead > AppConstants.History.snippetLead else { return text }
+            return "…" + String(text.dropFirst(lead - AppConstants.History.snippetLead))
+        }
+        return nil
     }
 
     private func live(for record: SessionRecord) -> LiveSession? {
@@ -132,6 +172,7 @@ struct SessionHistoryView: View {
         workspace.pendingSessionID = nil
         status = .all
         client = "all"
+        query = ""
         // A session asked for by name is shown even if it is empty.
         if records.first(where: { $0.id == wanted })?.isEmpty == true { hideEmpty = false }
         selection = wanted
@@ -154,15 +195,19 @@ struct SessionHistoryView: View {
 private struct SessionRow: View {
     let record: SessionRecord
     let live: LiveSession?
+    let snippet: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Spacing.s) {
-            LivenessBeacon(state: live?.state ?? (record.status == "active" ? .working : .idle))
+            LivenessBeacon(state: live?.state ?? (record.state == "active" ? .working : .idle))
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.task.isEmpty || record.task == "(pending)" ? record.id : record.task)
                     .font(Tokens.Font.body).lineLimit(2)
                 Text("\(record.client) · \(record.started) · \(record.status)")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1)
+                if let snippet {
+                    Text(snippet).font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
+                }
             }
         }
         .padding(.vertical, 2)

@@ -12,14 +12,27 @@ struct SessionRecord: Identifiable, Sendable, Equatable {
     let status: String
     let task: String
     let continues: String
+    /// The whole record file, for the History search.
+    var text = ""
 
-    var canContinue: Bool { status == "completed" || status == "interrupted" }
+    /// The state word of **Status**: agents write notes after it
+    /// ("completed (세션종료; …)", 2026-12-02) and other words for the
+    /// same end ("done", "closed", "abandoned").
+    var state: String {
+        let word = String(status.trimmingCharacters(in: .whitespaces).lowercased().prefix { $0.isLetter && $0.isASCII })
+        switch word {
+        case "done", "closed": return "completed"
+        case "abandoned": return "interrupted"
+        default: return word
+        }
+    }
+    var canContinue: Bool { state == "completed" || state == "interrupted" }
     /// "claude" / "codex" / "gemini" for `aib start`.
     var clientKey: String { client.lowercased().split(separator: " ").first.map(String.init) ?? "" }
     /// v1 "empty": not running and never given a task (v1 SessionsTab).
     var isEmpty: Bool {
         let trimmed = task.trimmingCharacters(in: .whitespaces)
-        return status != "active" && (trimmed.isEmpty || trimmed == "(pending)")
+        return state != "active" && (trimmed.isEmpty || trimmed == "(pending)")
     }
 }
 
@@ -47,13 +60,36 @@ enum SessionRecords {
     static func list(barrackPath: String) -> [SessionRecord] {
         let directory = URL(fileURLWithPath: barrackPath).appendingPathComponent("sessions")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return names.filter { $0.hasSuffix(".md") }.compactMap { name in
+        let records = names.filter { $0.hasSuffix(".md") }.compactMap { name in
             let id = String(name.dropLast(3))
             let text = (try? String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)) ?? ""
             return record(id: id, text: text)
         }
-        .sorted { $0.id > $1.id }
+        return ordered(records)
     }
+
+    /// Newest first whatever the client (sorting by id put every `codex-…`
+    /// before every `claude-…`, 2026-12-02); same time → by id.
+    static func ordered(_ records: [SessionRecord]) -> [SessionRecord] {
+        records.map { (timeKey(id: $0.id, started: $0.started), $0) }
+            .sorted { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1.id > $1.1.id }
+            .map(\.1)
+    }
+
+    /// `yyyyMMddHHmmss` from the id (`<client>-yyyyMMdd-HHmm[ss]…`), else
+    /// from **Started** (`yyyy-MM-dd HH:mm`); "" when neither has a time.
+    static func timeKey(id: String, started: String) -> String {
+        let range = NSRange(id.startIndex..., in: id)
+        if let match = idTime?.firstMatch(in: id, range: range),
+           let day = Range(match.range(at: 1), in: id), let minute = Range(match.range(at: 2), in: id) {
+            let second = Range(match.range(at: 3), in: id).map { String(id[$0]) } ?? "00"
+            return String(id[day]) + String(id[minute]) + second
+        }
+        let digits = started.filter { $0.isASCII && $0.isNumber }
+        return digits.count == 12 ? digits + "00" : ""
+    }
+
+    private static let idTime = try? NSRegularExpression(pattern: "^[A-Za-z]+-([0-9]{8})-([0-9]{4})([0-9]{2})?(?![0-9])")
 
     /// Count only (the sidebar badge): no file is read.
     static func count(barrackPath: String) -> Int {
@@ -90,7 +126,7 @@ enum SessionRecords {
         return SessionRecord(id: id, client: client.isEmpty ? detectClient(id) : client,
                              started: field("Started", in: text), ended: field("Ended", in: text),
                              status: field("Status", in: text), task: field("Task", in: text),
-                             continues: field("Continues", in: text))
+                             continues: field("Continues", in: text), text: text)
     }
 
     static func field(_ name: String, in text: String) -> String {
