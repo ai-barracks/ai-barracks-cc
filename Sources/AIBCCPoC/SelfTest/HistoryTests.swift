@@ -5,7 +5,7 @@ import Foundation
 /// before every `claude-…`). History is newest first whatever the client,
 /// and a search box finds a past session by its task, id or record body.
 enum HistoryTests {
-    static func run() -> [TestResult] { [ordering(), search(), statusWords()] }
+    static func run() -> [TestResult] { [ordering(), search(), statusWords(), staleActive()] }
 
     static func make(_ id: String, client: String = "Claude Code", started: String = "", status: String = "completed",
                      task: String = "", text: String = "") -> SessionRecord {
@@ -120,6 +120,54 @@ enum HistoryTests {
         if ids(.active, true) != "b" { failures.append("annotated active hidden as empty") }
         if ids(.all, true) != "abc" { failures.append("hide empty \(ids(.all, true))") }
         return .make("HS-03a", "세션 상태 = Status의 첫 단어(뒤 설명 무시, done·closed=완료, abandoned=중단) — Continue·상태 필터·빈 세션 판정에 같이 적용",
+                     status: failures.isEmpty ? .pass : .fail, cause: .app,
+                     evidence: ["failures": failures.joined(separator: " | ")], startedAt: start)
+    }
+
+    /// HS-04a (2026-12-02, user: after the MacBook restarted every agent was
+    /// gone from Agents but History still said active and Continue was off).
+    /// A status written before this boot is from a dead process whatever its
+    /// pid is now; an `active` record not running here can be continued.
+    static func staleActive() -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        let boot = 1_796_000_000
+        // bootTime 0: the boot time could not be read, so nothing changes.
+        let pids: [(Liveness.PidState, Int, Int, Liveness.PidState)] = [
+            (.alive, boot - 60, boot, .dead), (.alive, boot + 60, boot, .alive), (.unknown, boot - 1, boot, .dead),
+            (.unknown, boot + 1, boot, .unknown), (.alive, boot - 60, 0, .alive), (.dead, boot + 60, boot, .dead),
+        ]
+        for (raw, ts, bootTime, want) in pids where LivenessReader.pidState(raw, statusTimestamp: ts, bootTime: bootTime) != want {
+            failures.append("pid \(raw) ts \(ts - boot) boot \(bootTime) → \(LivenessReader.pidState(raw, statusTimestamp: ts, bootTime: bootTime))")
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("hs04-\(UUID().uuidString)")
+        let live = root.appendingPathComponent("sessions/.live")
+        try? FileManager.default.createDirectory(at: live, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let pid = Int(getpid())
+        for (id, ts) in [("before-boot", boot - 600), ("after-boot", boot + 600)] {
+            let json = "{\"session_id\":\"\(id)\",\"state\":\"working\",\"event\":\"PreToolUse\",\"ts\":\(ts),\"pid\":\(pid),\"run_id\":\"r\"}"
+            try? json.write(to: live.appendingPathComponent("\(id).status"), atomically: true, encoding: .utf8)
+        }
+        let read = Dictionary(uniqueKeysWithValues: LivenessReader.read(barrackPath: root.path, now: boot + 650, bootTime: boot).map { ($0.id, $0) })
+        if read["before-boot"]?.state != .interrupted || read["before-boot"]?.pidState != .dead { failures.append("before boot \(String(describing: read["before-boot"]?.state))") }
+        if read["after-boot"]?.state != .working || read["after-boot"]?.pidState != .alive { failures.append("after boot \(String(describing: read["after-boot"]?.state))") }
+        let session = { (pidState: Liveness.PidState) in
+            LiveSession(id: "s", state: .working, ageSeconds: 0, pid: 1, cwd: nil, pidState: pidState)
+        }
+        let cases: [(String, LiveSession?, Bool, Bool)] = [
+            ("active", nil, true, false), ("active", session(.dead), true, false), ("active", session(.alive), false, true),
+            ("active", session(.unknown), false, true), ("active (메모)", session(.dead), true, false),
+            ("completed", session(.alive), true, false), ("interrupted", nil, true, false), ("", nil, false, false),
+        ]
+        for (status, liveSession, continues, running) in cases {
+            let record = make("s", status: status, task: "t")
+            if SessionHistoryView.continuable(record, live: liveSession) != continues
+                || SessionHistoryView.running(record, live: liveSession) != running {
+                failures.append("\(status)/\(String(describing: liveSession?.pidState)) → continue \(SessionHistoryView.continuable(record, live: liveSession))")
+            }
+        }
+        return .make("HS-04a", "재부팅 등으로 남은 active: 부팅 전 상태 기록은 죽은 프로세스, 이 맥에서 실행 중이 아닌 active 세션은 Continue 가능(실행 중이면 막음)",
                      status: failures.isEmpty ? .pass : .fail, cause: .app,
                      evidence: ["failures": failures.joined(separator: " | ")], startedAt: start)
     }

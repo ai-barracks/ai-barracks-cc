@@ -43,7 +43,7 @@ struct SessionHistoryView: View {
             }
         } detail: {
             if let detail {
-                SessionDetailView(detail: detail, workspace: workspace, barrack: barrack.path)
+                SessionDetailView(detail: detail, workspace: workspace, barrack: barrack.path, live: live(for: detail.record))
                     .id(detail.record.id)
             } else {
                 ContentUnavailableView(filtered.isEmpty ? "표시할 세션이 없습니다" : "세션을 선택하세요", systemImage: "clock.arrow.circlepath")
@@ -154,6 +154,17 @@ struct SessionHistoryView: View {
         return nil
     }
 
+    /// Running here: aib's live record for it is from a process that lives.
+    static func running(_ record: SessionRecord, live: LiveSession?) -> Bool {
+        record.state == "active" && live.map { $0.pidState != .dead } == true
+    }
+
+    /// Finished, or `active` with no process here (a restart or a crash
+    /// ended it before SessionEnd could write the end, 2026-12-02).
+    static func continuable(_ record: SessionRecord, live: LiveSession?) -> Bool {
+        record.canContinue || (record.state == "active" && !running(record, live: live))
+    }
+
     private func live(for record: SessionRecord) -> LiveSession? {
         workspace.liveness.sessions(of: barrack.id).first { $0.id == record.id }
     }
@@ -218,6 +229,7 @@ private struct SessionDetailView: View {
     let detail: SessionDetail
     let workspace: WorkspaceModel
     let barrack: String
+    let live: LiveSession?
     @State private var showRaw = false
     @State private var handoff: HandoffTarget?
 
@@ -248,6 +260,12 @@ private struct SessionDetailView: View {
                 Label("이어받음: \(detail.record.continues)", systemImage: "arrow.turn.down.right")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
             }
+            if detail.record.state == "active" && !SessionHistoryView.running(detail.record, live: live) {
+                Label("진행 중 기록이지만 이 맥에서 실행 중이 아님(재시작 등) — 이어서 할 수 있습니다",
+                      systemImage: "exclamationmark.circle")
+                    .font(Tokens.Font.meta).foregroundStyle(Tokens.orange).lineLimit(1)
+                    .help("다른 맥에서 실행 중인 세션이면 그쪽에서 이어 가세요. 기록을 interrupted로 바꾸려면 배럭에서 aib sessions gc")
+            }
             HStack {
                 Menu("Continue") {
                     ForEach(SessionRecords.continueClients, id: \.self) { client in
@@ -257,7 +275,7 @@ private struct SessionDetailView: View {
                         }
                     }
                 }
-                .disabled(!detail.record.canContinue)
+                .disabled(!SessionHistoryView.continuable(detail.record, live: live))
                 .fixedSize()
                 Button("Monitor") {
                     workspace.runInPane(title: "monitor", command: SessionRecords.monitorCommand(sessionID: detail.record.id))

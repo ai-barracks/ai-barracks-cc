@@ -149,6 +149,7 @@ enum CriteriaCatalog {
         .init(id: "HS-01", title: "기록: 빈 세션 숨기기(v1)", blocking: false, requires: ["HS-01a"]),
         .init(id: "HS-02", title: "기록: 클라이언트와 상관없이 최신순, 작업·ID·본문 검색", blocking: false, requires: ["HS-02a", "HS-02b"]),
         .init(id: "HS-03", title: "기록: Status 뒤 설명이 붙어도 상태·Continue 인식", blocking: false, requires: ["HS-03a"]),
+        .init(id: "HS-04", title: "기록: 재시작으로 남은 active 세션도 Continue", blocking: false, requires: ["HS-04a"]),
         .init(id: "OV-02", title: "Info 규칙 수가 RULES.md 전체와 일치", blocking: false, requires: ["OV-02a"]),
         .init(id: "BA-01", title: "배럭 추가·제거·새로 고침 = v1(aib init / barracks remove / refresh)", blocking: false, requires: ["BA-01a"]),
         .init(id: "GT-01", title: "Git 상태·커밋·push = v1 + 모노레포 커밋 격리", blocking: false, requires: ["GT-01a", "GT-01b"]),

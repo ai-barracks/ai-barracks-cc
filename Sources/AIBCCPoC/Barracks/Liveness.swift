@@ -62,6 +62,10 @@ struct LiveSession: Identifiable, Sendable, Equatable {
     var updatedAt = 0
     /// The hook event that wrote it.
     var event = ""
+    /// Whether the process that wrote it lives (dead when written before
+    /// this boot): History lets an `active` record no process holds be
+    /// continued.
+    var pidState: Liveness.PidState = .unknown
 
     /// The ring is for what needs you now. A `blocked` process is waiting
     /// for as long as it lives; a `done` or `crashed` nobody looked at for
@@ -78,7 +82,7 @@ enum LivenessReader {
         ProcessInfo.processInfo.environment["AIB_LIVE_STALE_WORKING"].flatMap(Int.init) ?? 180
     }
 
-    static func read(barrackPath: String, now: Int = Int(Date().timeIntervalSince1970)) -> [LiveSession] {
+    static func read(barrackPath: String, now: Int = Int(Date().timeIntervalSince1970), bootTime: Int = bootTime) -> [LiveSession] {
         let directory = URL(fileURLWithPath: barrackPath).appendingPathComponent("sessions/.live")
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "status" }.compactMap { file in
@@ -89,13 +93,14 @@ enum LivenessReader {
             else { return nil }
             let pid = Int32(json["pid"] as? Int ?? 0)
             let event = json["event"] as? String ?? ""
+            let process = pidState(pidState(pid), statusTimestamp: timestamp, bootTime: bootTime)
             let folded = Liveness.fold(
                 state: state, event: event, statusTimestamp: timestamp, runID: json["run_id"] as? String ?? "",
-                ack: ack(for: file), now: now, pid: pidState(pid), staleAfter: staleAfter
+                ack: ack(for: file), now: now, pid: process, staleAfter: staleAfter
             )
             return LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
                                cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
-                               updatedAt: timestamp, event: event)
+                               updatedAt: timestamp, event: event, pidState: process)
         }
         .sorted { $0.ageSeconds < $1.ageSeconds }
     }
@@ -107,6 +112,21 @@ enum LivenessReader {
         else { return nil }
         return Liveness.Ack(runID: runID, timestamp: timestamp)
     }
+
+    /// A status written before this boot is from a process the restart
+    /// ended, even if its pid now belongs to another one (2026-12-02: after
+    /// the MacBook restarted, History still showed those sessions running).
+    static func pidState(_ state: Liveness.PidState, statusTimestamp: Int, bootTime: Int) -> Liveness.PidState {
+        bootTime > 0 && statusTimestamp < bootTime ? .dead : state
+    }
+
+    /// When this Mac started (`kern.boottime`), 0 if it cannot be read.
+    static let bootTime: Int = {
+        var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
+        var boot = timeval()
+        var size = MemoryLayout<timeval>.size
+        return sysctl(&mib, 2, &boot, &size, nil, 0) == 0 ? Int(boot.tv_sec) : 0
+    }()
 
     private static func pidState(_ pid: Int32) -> Liveness.PidState {
         guard pid > 0 else { return .unknown }
