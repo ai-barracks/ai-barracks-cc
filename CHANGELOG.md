@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.3] - 2026-12-02
+
+재시작으로 `active`가 남은 세션도 History에서 Continue할 수 있습니다.
+
+- **재시작 뒤 Continue가 꺼져 있던 문제**(2026-12-02 사용자: 맥북이 재시작되면서 Agents에서는 다 사라졌는데 History는 진행 중이라 Continue가 꺼짐): 재시작·강제 종료로 SessionEnd가 못 돌면 세션 기록의 Status가 `active`로 남고, 앱은 Status만 보고 Continue를 막았음. 이제 History는 이 맥에서 그 세션을 실행 중인 프로세스가 있을 때만 막고, 없으면 "진행 중 기록이지만 이 맥에서 실행 중이 아님" 표시와 함께 Continue를 켬. 기록 파일은 바꾸지 않음(`aib sessions gc`가 `interrupted`로 바꿈). HS-04a
+- **재시작 전 상태 기록은 죽은 프로세스로 판정**: `sessions/.live`의 상태 기록이 이 맥이 켜지기 전에 쓰였으면, 그 pid를 지금 다른 프로세스가 쓰고 있어도 죽은 것으로 봄(사이드바·Agents의 작업 중/입력 대기가 재시작 뒤 중단됨/비정상 종료로 바르게 보임). HS-04a
+
 ## [2.3.2] - 2026-12-02
 
 History 목록·검색·Continue를 고쳤습니다.
