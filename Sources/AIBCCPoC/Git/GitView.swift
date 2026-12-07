@@ -13,14 +13,29 @@ struct GitView: View {
     @State private var busy = false
     @State private var result: GitRepository.Outcome?
     @State private var confirmPush = false
+    /// The barrack `info` was loaded for; nil until the first load lands.
+    @State private var shownFor: String?
 
     private var repository: GitRepository { GitRepository(directory: barrack.path) }
 
+    enum Phase: Equatable { case loading, repository, notRepository }
+
+    /// GT-02a: the empty Info a load starts from is "loading", not "not a
+    /// repository", until info for this barrack has arrived.
+    static func phase(shownFor: String?, barrackID: String, info: GitRepository.Info) -> Phase {
+        guard shownFor == barrackID else { return .loading }
+        return info.isRepo ? .repository : .notRepository
+    }
+
     var body: some View {
         Group {
-            if info.isRepo {
+            switch Self.phase(shownFor: shownFor, barrackID: barrack.id, info: info) {
+            case .loading:
+                ProgressView("불러오는 중…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .repository:
                 content
-            } else {
+            case .notRepository:
                 ContentUnavailableView("Git 저장소가 아닙니다", systemImage: "arrow.triangle.branch",
                                        description: Text("이 배럭은 git으로 관리되지 않습니다."))
             }
@@ -153,6 +168,11 @@ struct GitView: View {
     }
 
     private func reload() async {
-        info = await repository.info()
+        let target = barrack.id
+        let loaded = await repository.info()
+        // A barrack switch cancels the .task load; its stale result must not land.
+        guard !Task.isCancelled else { return }
+        info = loaded
+        shownFor = target
     }
 }

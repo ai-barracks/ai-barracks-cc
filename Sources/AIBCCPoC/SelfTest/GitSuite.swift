@@ -11,7 +11,29 @@ struct GitSuite {
     ]
 
     func run() async -> [TestResult] {
-        [parsing(), await monorepo()]
+        [parsing(), await monorepo(), loadingPhase()]
+    }
+
+    /// GT-02a (2026-12-03: every time Git opened it said "Git 저장소가
+    /// 아닙니다" for a moment, then showed the repository — the empty Info
+    /// a load starts from read as "not a repository"). Until this barrack's
+    /// info has arrived the view is loading; a refresh of the same barrack
+    /// keeps what is shown.
+    private func loadingPhase() -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        let repo = GitRepository.Info(isRepo: true)
+        let none = GitRepository.Info()
+        let cases: [(String?, String, GitRepository.Info, GitView.Phase)] = [
+            (nil, "/a", none, .loading), (nil, "/a", repo, .loading),
+            ("/b", "/a", repo, .loading), ("/b", "/a", none, .loading),
+            ("/a", "/a", repo, .repository), ("/a", "/a", none, .notRepository),
+        ]
+        for (shown, barrack, info, want) in cases where GitView.phase(shownFor: shown, barrackID: barrack, info: info) != want {
+            failures.append("\(shown ?? "nil")/\(barrack)/\(info.isRepo) → \(GitView.phase(shownFor: shown, barrackID: barrack, info: info))")
+        }
+        return check("GT-02a", "Git 화면: 이 배럭 정보를 받기 전에는 '불러오는 중'(저장소 아님으로 보이지 않음), 받은 뒤 저장소/아님",
+                     failures, start)
     }
 
     private func check(_ id: String, _ title: String, _ failures: [String], _ start: ContinuousClock.Instant) -> TestResult {

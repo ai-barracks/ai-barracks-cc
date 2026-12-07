@@ -153,6 +153,7 @@ enum CriteriaCatalog {
         .init(id: "OV-02", title: "Info 규칙 수가 RULES.md 전체와 일치", blocking: false, requires: ["OV-02a"]),
         .init(id: "BA-01", title: "배럭 추가·제거·새로 고침 = v1(aib init / barracks remove / refresh)", blocking: false, requires: ["BA-01a"]),
         .init(id: "GT-01", title: "Git 상태·커밋·push = v1 + 모노레포 커밋 격리", blocking: false, requires: ["GT-01a", "GT-01b"]),
+        .init(id: "GT-02", title: "Git 화면: 이 배럭 정보가 오기 전에는 '불러오는 중'(저장소 아님 깜빡임 없음)", blocking: false, requires: ["GT-02a"]),
         .init(id: "SK-02", title: "Skills CRUD = v1(폼·이름 변경·삭제·경로 안전)", blocking: false, requires: ["SK-02a", "SK-02b", "SK-02c", "SK-02d"]),
         .init(id: "DC-01", title: "구조화 편집기 문서 모델 = v1 테스트 케이스", blocking: false,
               requires: ["DP-01a", "DP-01b", "RU-01a", "RU-01b", "SD-01a", "SD-01b", "GR-01a", "GR-01b", "YM-01a", "YM-01b", "SM-01a", "UX-01a", "CR-05a"]),
