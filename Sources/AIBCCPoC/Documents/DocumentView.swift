@@ -37,6 +37,10 @@ struct DocumentView: View {
     var validate: AibSync.Runner = AibSync.check
     /// Index.md's topic table and Log.md's latest lines (Wiki only, P10).
     @State private var wiki = WikiIndex(topics: nil, recentChanges: [])
+    /// Topic bodies, the search box and the order of the Wiki list (WK-02).
+    @State private var wikiTexts: [URL: String] = [:]
+    @State private var wikiQuery = ""
+    @AppStorage(AppConstants.Wiki.sortKey) private var wikiSort = WikiSort.index
 
     var body: some View {
         if documents.isEmpty {
@@ -64,25 +68,35 @@ struct DocumentView: View {
     }
 
     private var browser: some View {
-        ListDetailSplit(widthKey: AppConstants.Documents.documentListKey + "." + destination.rawValue,
-                        defaultWidth: AppConstants.Documents.listWidth) {
-            List(selection: guardedSelection) {
-                ForEach(documents, id: \.self) { file in row(file).tag(file) }
-                if destination == .wiki { WikiListExtras(wiki: wiki) }
+        let shown = listed
+        return ListDetailSplit(widthKey: AppConstants.Documents.documentListKey + "." + destination.rawValue,
+                               defaultWidth: AppConstants.Documents.listWidth) {
+            VStack(spacing: 0) {
+                if destination == .wiki { WikiListControls(query: $wikiQuery, sort: $wikiSort) }
+                List(selection: guardedSelection) {
+                    ForEach(shown, id: \.self) { file in row(file).tag(file) }
+                    if destination == .wiki { WikiListExtras(wiki: wiki, searching: isSearchingWiki, noMatch: shown.isEmpty) }
+                }
+                .listStyle(.sidebar)
+                if destination == .wiki {
+                    Text("\(WikiSearch.topicCount(shown)) / \(WikiSearch.topicCount(documents))").font(Tokens.Font.meta)
+                        .foregroundStyle(Tokens.textTertiary).padding(6)
+                }
             }
-            .listStyle(.sidebar)
         } detail: {
             reader
         }
         .background(Tokens.work)
-        .onAppear { selection = takePending() ?? selection ?? documents.first }
-        .onChange(of: destination) { selection = takePending() ?? documents.first }
-        .onChange(of: barrack.id) { selection = takePending() ?? documents.first }
+        .onAppear { selection = takePending() ?? selection ?? firstShown }
+        .onChange(of: destination) { selection = takePending() ?? firstShown }
+        .onChange(of: barrack.id) { selection = takePending() ?? firstShown }
         .onChange(of: pending) { if let next = takePending() { selection = next } }
         .onChange(of: selection, initial: true) { load() }
         .onChange(of: changes) { if !isEditing && !isListEditing { load() } }
         .task(id: WikiReload(destination: destination, barrack: barrack.id, changes: changes)) {
-            wiki = destination == .wiki ? WikiIndex.load(barrack: barrack.url) : WikiIndex(topics: nil, recentChanges: [])
+            let isWiki = destination == .wiki
+            wiki = isWiki ? WikiIndex.load(barrack: barrack.url) : WikiIndex(topics: nil, recentChanges: [])
+            wikiTexts = isWiki ? WikiSearch.texts(of: documents) : [:]
         }
         .onChange(of: pendingEdit) { takePendingEdit() }
         .onChange(of: isDirty, initial: true) { editInProgress.wrappedValue = isDirty }
@@ -263,9 +277,21 @@ struct DocumentView: View {
         }
     }
 
+    /// The Wiki list searched and ordered (WK-02); other lists as they are.
+    private var listed: [URL] {
+        guard destination == .wiki else { return documents }
+        return WikiSearch.arrange(documents, wiki: wiki, texts: wikiTexts, query: wikiQuery, sort: wikiSort)
+    }
+
+    private var firstShown: URL? { listed.first ?? documents.first }
+
+    private var isSearchingWiki: Bool { !TextSearch.words(wikiQuery).isEmpty }
+
+    /// A document asked for by ⌘K clears the Wiki search so it is listed.
     private func takePending() -> URL? {
         guard let wanted = pending, documents.contains(wanted) else { return nil }
         pending = nil
+        wikiQuery = ""
         return wanted
     }
 
@@ -297,6 +323,10 @@ struct DocumentView: View {
                 if !entry.updated.isEmpty {
                     Text(entry.updated).font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
                 }
+            }
+            if destination == .wiki, isSearchingWiki,
+               let snippet = WikiSearch.snippet(for: file, wiki: wiki, text: wikiTexts[file], query: wikiQuery) {
+                Text(snippet).font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
             }
         }
         .help(entry.map { "\($0.name) — \($0.file)" } ?? file.lastPathComponent)
@@ -330,18 +360,46 @@ private struct WikiReload: Equatable {
     let changes: Int
 }
 
+/// Above the Wiki topics: the search box and the order (WK-02). The order
+/// is remembered; the menu keeps its own width (AppKit controls do not
+/// shrink, UX-02).
+private struct WikiListControls: View {
+    @Binding var query: String
+    @Binding var sort: WikiSort
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
+            TextField("Wiki 검색 (이름·요약·본문)", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .help("공백으로 나눈 단어가 모두 들어 있는 토픽만 보여 줍니다(대소문자 무시)")
+            Picker("정렬", selection: $sort) {
+                ForEach(WikiSort.allCases) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .padding(Tokens.Spacing.s)
+    }
+}
+
 /// Below the Wiki topics: a note when Index.md's table could not be read
 /// (the file names stand in, the raw Index stays readable), and Log.md's
-/// latest changes (v1 "Recent Changes").
+/// latest changes (v1 "Recent Changes") — hidden while searching, when a
+/// search that found nothing says so instead.
 private struct WikiListExtras: View {
     let wiki: WikiIndex
+    var searching = false
+    var noMatch = false
 
     var body: some View {
         if wiki.topics == nil {
             Text("Index.md의 토픽 표를 읽지 못해 파일 이름으로 보여 줍니다. 원문은 Index에서 볼 수 있습니다.")
                 .font(Tokens.Font.meta).foregroundStyle(Tokens.orange)
         }
-        if !wiki.recentChanges.isEmpty {
+        if searching, noMatch {
+            Text("찾는 단어가 모두 들어 있는 토픽이 없습니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+        }
+        if !searching, !wiki.recentChanges.isEmpty {
             Section("최근 변경") {
                 ForEach(Array(wiki.recentChanges.enumerated()), id: \.offset) { _, change in
                     Text(Self.inline(change)).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(3)

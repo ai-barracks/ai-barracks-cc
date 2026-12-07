@@ -277,6 +277,13 @@ enum AppConstants {
         static let snippetLead = 24
     }
 
+    enum Wiki {
+        /// The Wiki list order the user last picked (WikiSort raw value).
+        static let sortKey = "wikiSort"
+        /// Characters kept before a search match in a Wiki row's body line.
+        static let snippetLead = 24
+    }
+
     enum Handoff {
         /// `aib handoff` preview/write (perl search over the barrack): a
         /// stuck shell must not keep the sheet loading forever.

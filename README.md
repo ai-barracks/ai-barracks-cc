@@ -159,7 +159,7 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
 | **Skills** | **Git** |
 | ![Skills](docs/screenshots/13-skills.png) | ![Git](docs/screenshots/15-git.png) |
 
-- **Wiki**: Index.md의 토픽·요약·갱신일 순서대로 보여 주고, 아래에 최근 변경을 보여 줍니다. 본문은 렌더링해서 읽습니다.
+- **Wiki**: Index.md의 토픽·요약·갱신일 순서대로 보여 주고, 아래에 최근 변경을 보여 줍니다. 본문은 렌더링해서 읽습니다. **검색 칸**은 공백으로 나눈 단어가 모두 이름·요약·갱신일·본문에 있는 토픽만 남기고(본문에서 찾은 단어는 그 줄을 행 아래에 표시), **정렬 메뉴**로 Index 순서·이름 오름차순/내림차순·날짜 최신순/오래된순을 고릅니다.
 - **Council**: 여러 LLM이 한 주제를 토론하게 하고(`aib council`, ⌘⇧C), 의사록을 읽습니다.
 - **Skills**: `skills/<slug>/SKILL.md` 카탈로그입니다. frontmatter 폼과 본문 에디터로 만들고, 고치고, 이름을 바꾸고, 지웁니다([편집 화면](docs/screenshots/14-skill-editor.png)). 저장하면 `aib sync`가 Claude·Codex 연결을 다시 만듭니다. 형식이 깨진 스킬에는 경고가 붙습니다.
 - **Git**: 브랜치, 변경 파일, 최근 커밋을 봅니다. 배럭이 저장소의 하위 폴더여도 **배럭 경로만** 보여 주고 커밋·push합니다.

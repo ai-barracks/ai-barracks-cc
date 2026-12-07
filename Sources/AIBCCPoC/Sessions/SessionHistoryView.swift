@@ -126,32 +126,20 @@ struct SessionHistoryView: View {
         }
     }
 
-    static func words(_ query: String) -> [String] {
-        query.split(whereSeparator: \.isWhitespace).map(String.init)
-    }
+    static func words(_ query: String) -> [String] { TextSearch.words(query) }
 
     /// Every word somewhere in the task, id, client or record body.
     static func matches(_ record: SessionRecord, _ terms: [String]) -> Bool {
-        terms.allSatisfy { term in
-            [record.task, record.id, record.client, record.text].contains { $0.range(of: term, options: .caseInsensitive) != nil }
-        }
+        TextSearch.matchesAll(terms, in: [record.task, record.id, record.client, record.text])
     }
 
     /// The record line a search word was found on when the task does not
     /// show it (header fields and comments skipped), cut to start near it.
     static func snippet(_ record: SessionRecord, query: String) -> String? {
-        let hidden = words(query).filter { record.task.range(of: $0, options: .caseInsensitive) == nil }
-        guard !hidden.isEmpty else { return nil }
-        for raw in record.text.components(separatedBy: .newlines) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("<!--") || line.hasPrefix("- **") || line.hasPrefix("#") { continue }
-            guard let found = hidden.lazy.compactMap({ line.range(of: $0, options: .caseInsensitive) }).first else { continue }
-            let text = line.hasPrefix("- ") ? String(line.dropFirst(2)) : line
-            let lead = line.distance(from: line.startIndex, to: found.lowerBound) - (line.count - text.count)
-            guard lead > AppConstants.History.snippetLead else { return text }
-            return "…" + String(text.dropFirst(lead - AppConstants.History.snippetLead))
-        }
-        return nil
+        TextSearch.snippet(in: record.text, terms: TextSearch.hidden(words(query), visible: [record.task]),
+                           lead: AppConstants.History.snippetLead,
+                           skip: { $0.hasPrefix("<!--") || $0.hasPrefix("- **") || $0.hasPrefix("#") },
+                           strip: { $0.hasPrefix("- ") ? String($0.dropFirst(2)) : $0 })
     }
 
     /// Running here: aib's live record for it is from a process that lives.
