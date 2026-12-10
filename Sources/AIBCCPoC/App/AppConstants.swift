@@ -305,6 +305,12 @@ enum AppConstants {
         static let logFolder = ".handoff"
         static let logFile = "log.jsonl"
         static let logMode: mode_t = 0o644
+        /// aib's lock on that folder: wait this long in all (20 × 50 ms), then drop the line.
+        static let lockFolder = ".lock"
+        static let lockPidFile = "pid"
+        static let lockMode: mode_t = 0o700
+        static let lockAttempts = 20
+        static let lockWaitMicroseconds: useconds_t = 50_000
     }
 
     enum Activation {

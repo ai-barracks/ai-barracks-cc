@@ -36,25 +36,65 @@ enum HandoffLog {
     }
 
     /// Appends `line` when `sessions/.handoff` is a real folder (aib made it on
-    /// the preview). Returns whether the line was written.
+    /// the preview), under aib's lock. Blocking file work: call it off the main
+    /// actor. Returns whether the line was written.
+    ///
+    /// Every step goes through a file descriptor (`openat` with `O_NOFOLLOW`), so
+    /// a folder swapped for a symlink after a check cannot redirect the write;
+    /// `O_NONBLOCK` + `fstat` refuse a FIFO or device in place of the log.
     @discardableResult
     static func append(_ line: String, barrack: String) -> Bool {
         guard !line.isEmpty else { return false }
-        let sessions = (barrack as NSString).appendingPathComponent(AppConstants.Handoff.sessionsFolder)
-        let folder = (sessions as NSString).appendingPathComponent(AppConstants.Handoff.logFolder)
-        guard isRealDirectory(sessions), isRealDirectory(folder) else { return false }
-        let file = (folder as NSString).appendingPathComponent(AppConstants.Handoff.logFile)
-        // O_NOFOLLOW: a symlinked log file fails here instead of being followed.
-        let fd = open(file, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_CLOEXEC, AppConstants.Handoff.logMode)
-        guard fd >= 0 else { return false }
-        defer { close(fd) }
-        let bytes = Array((line + "\n").utf8)
-        return bytes.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } == bytes.count
+        let root = open(barrack, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard root >= 0 else { return false }
+        defer { close(root) }
+        guard let sessions = openDirectory(AppConstants.Handoff.sessionsFolder, in: root) else { return false }
+        defer { close(sessions) }
+        guard let folder = openDirectory(AppConstants.Handoff.logFolder, in: sessions) else { return false }
+        defer { close(folder) }
+        guard lock(in: folder) else { return false }
+        defer { unlock(in: folder) }
+        return appendText(line + "\n", to: AppConstants.Handoff.logFile, in: folder)
     }
 
-    /// lstat: a directory itself, not a symlink to one.
-    private static func isRealDirectory(_ path: String) -> Bool {
+    private static func openDirectory(_ name: String, in parent: Int32) -> Int32? {
+        let fd = openat(parent, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        return fd >= 0 ? fd : nil
+    }
+
+    /// One `write` of the whole text to a regular file (created if missing).
+    private static func appendText(_ text: String, to name: String, in folder: Int32) -> Bool {
+        let fd = openat(folder, name, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, AppConstants.Handoff.logMode)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
         var info = stat()
-        return lstat(path, &info) == 0 && (info.st_mode & S_IFMT) == S_IFDIR
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
+        let bytes = Array(text.utf8)
+        return bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) } == bytes.count
+    }
+
+    /// aib's lock (`scripts/handoff.sh`): `mkdir .lock`, then our pid in it, so
+    /// aib can reclaim it if the app dies. A lock held by someone else is waited
+    /// on briefly, then the line is dropped (never taken over from here).
+    private static func lock(in folder: Int32) -> Bool {
+        for _ in 0..<AppConstants.Handoff.lockAttempts {
+            if mkdirat(folder, AppConstants.Handoff.lockFolder, AppConstants.Handoff.lockMode) == 0 {
+                if let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) {
+                    _ = appendText("\(getpid())\n", to: AppConstants.Handoff.lockPidFile, in: lock)
+                    close(lock)
+                }
+                return true
+            }
+            guard errno == EEXIST else { return false }
+            usleep(AppConstants.Handoff.lockWaitMicroseconds)
+        }
+        return false
+    }
+
+    private static func unlock(in folder: Int32) {
+        guard let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else { return }
+        unlinkat(lock, AppConstants.Handoff.lockPidFile, 0)
+        close(lock)
+        unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
     }
 }

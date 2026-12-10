@@ -141,7 +141,12 @@ struct HandoffSuite {
             try fm.createSymbolicLink(at: barrack("linkfile/sessions/.handoff/log.jsonl"), withDestinationURL: outside.appendingPathComponent("log.jsonl"))
             try fm.createDirectory(at: barrack("linkdir/sessions"), withIntermediateDirectories: true)
             try fm.createSymbolicLink(at: barrack("linkdir/sessions/.handoff"), withDestinationURL: outside)
-            try fm.createSymbolicLink(at: barrack("linksessions/sessions"), withDestinationURL: outside)
+            try fm.createDirectory(at: outside.appendingPathComponent("s/.handoff"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: barrack("linksessions/sessions"), withDestinationURL: outside.appendingPathComponent("s"))
+            for name in ["fifo", "locked"] { try fm.createDirectory(at: barrack("\(name)/sessions/.handoff"), withIntermediateDirectories: true) }
+            guard mkfifo(barrack("fifo/sessions/.handoff/log.jsonl").path, 0o644) == 0 else { return ["fixture: mkfifo"] }
+            try fm.createDirectory(at: barrack("locked/sessions/.handoff/.lock"), withIntermediateDirectories: true)
+            try "\(getpid())\n".write(to: barrack("locked/sessions/.handoff/.lock/pid"), atomically: true, encoding: .utf8)
         } catch { return ["fixture: \(error)"] }
         if HandoffLog.append(line, barrack: barrack("none").path) || fm.fileExists(atPath: barrack("none/sessions").path) { failures.append("no sessions: wrote or created") }
         if HandoffLog.append(line, barrack: barrack("nohandoff").path) || fm.fileExists(atPath: barrack("nohandoff/sessions/.handoff").path) { failures.append("no .handoff: wrote or created") }
@@ -150,6 +155,35 @@ struct HandoffSuite {
         if !first || !second || written != [line, line] { failures.append("real .handoff: \(written.count) lines") }
         for name in ["linkfile", "linkdir", "linksessions"] where HandoffLog.append(line, barrack: barrack(name).path) { failures.append("wrote through a symlink (\(name))") }
         if lines(outside.appendingPathComponent("log.jsonl")) != ["keep"] { failures.append("outside file changed") }
+        if fm.fileExists(atPath: outside.appendingPathComponent("s/.handoff/log.jsonl").path) { failures.append("followed a symlinked sessions folder") }
+        failures += specialCases(line, root: root)
         return failures
     }
+
+    /// A FIFO in place of the log must fail at once (never block the caller), and
+    /// aib's lock is respected: a held lock means no line, a free one is left free.
+    private func specialCases(_ line: String, root: URL) -> [String] {
+        var failures: [String] = []
+        let fm = FileManager.default
+        let fifo = root.appendingPathComponent("fifo").path
+        let done = DispatchSemaphore(value: 0)
+        let result = LockedBox(false)
+        Thread.detachNewThread { result.set(HandoffLog.append(line, barrack: fifo)); done.signal() }
+        if done.wait(timeout: .now() + 3) == .timedOut { failures.append("a FIFO log blocked the writer") } else if result.get() { failures.append("wrote to a FIFO") }
+        let locked = root.appendingPathComponent("locked")
+        if HandoffLog.append(line, barrack: locked.path) { failures.append("wrote while aib's lock was held") }
+        try? fm.removeItem(at: locked.appendingPathComponent("sessions/.handoff/.lock"))
+        if !HandoffLog.append(line, barrack: locked.path) { failures.append("free lock: no line") }
+        if fm.fileExists(atPath: locked.appendingPathComponent("sessions/.handoff/.lock").path) { failures.append("lock left behind") }
+        return failures
+    }
+}
+
+/// A value set on another thread and read after a semaphore.
+private final class LockedBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Bool
+    init(_ value: Bool) { self.value = value }
+    func set(_ new: Bool) { lock.lock(); value = new; lock.unlock() }
+    func get() -> Bool { lock.lock(); defer { lock.unlock() }; return value }
 }

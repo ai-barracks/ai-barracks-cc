@@ -169,7 +169,8 @@ struct HandoffSheet: View {
         logged = true
         let line = HandoffLog.line(choice, phase: phase.name, sessionID: target.sessionID, client: target.client,
                                    app: HandoffLog.appVersion, aib: AibUpdate.shared.installed?.description)
-        HandoffLog.append(line, barrack: barrack)
+        let barrack = barrack
+        Task.detached(priority: .utility) { HandoffLog.append(line, barrack: barrack) }  // file work off the main actor
     }
 
     /// "[date] text" unless the text already starts with that date (aib's date_tag).
