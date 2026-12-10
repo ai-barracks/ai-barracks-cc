@@ -196,50 +196,92 @@ extension HandoffSuite {
         return barrack
     }
 
-    /// What aib's reclaim leaves behind: a new `.lock` holding its own pid.
-    private func takeOver(_ barrack: URL) {
-        let fm = FileManager.default, lock = barrack.appendingPathComponent("sessions/.handoff/.lock")
-        try? fm.removeItem(at: lock)
-        try? fm.createDirectory(at: lock, withIntermediateDirectories: false)
-        try? Self.foreignPid.write(to: lock.appendingPathComponent("pid"), atomically: false, encoding: .utf8)
+    private func handoffPath(_ barrack: URL, _ name: String) -> URL { barrack.appendingPathComponent("sessions/.handoff/" + name) }
+    private func entries(_ barrack: URL) -> Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: handoffPath(barrack, "").path)) ?? [])
     }
+    private func bytes(_ barrack: URL) -> Data { (try? Data(contentsOf: handoffPath(barrack, "log.jsonl"))) ?? Data() }
 
-    /// Review 2026-12-10: aib may reclaim the lock between our steps (after our
-    /// mkdir, or after we opened it): then the lock is aib's — no line, its pid kept.
+    /// Reviews 2026-12-10 (R1, R4): aib's lock — empty right after its mkdir, or
+    /// holding its pid — is never written into, written under or removed, and our
+    /// staging folder never stays behind.
     func raceCases(_ line: String, root: URL) -> [String] {
         var failures: [String] = []
-        for stage in ["afterMkdir", "afterOpenLock"] {
-            guard let barrack = handoffBarrack(root, "race-\(stage)") else { return ["fixture: race \(stage)"] }
-            var hooks = HandoffLog.Hooks.standard
-            if stage == "afterMkdir" { hooks.afterMkdir = { self.takeOver(barrack) } } else { hooks.afterOpenLock = { self.takeOver(barrack) } }
-            let wrote = HandoffLog.append(line, barrack: barrack.path, hooks: hooks)
-            let pid = (try? String(contentsOf: barrack.appendingPathComponent("sessions/.handoff/.lock/pid"), encoding: .utf8)) ?? ""
-            if wrote || FileManager.default.fileExists(atPath: barrack.appendingPathComponent("sessions/.handoff/log.jsonl").path) {
-                failures.append("wrote under aib's lock (\(stage))")
+        for (name, pid) in [("held-empty", nil as String?), ("held-pid", Self.foreignPid)] {
+            guard let barrack = handoffBarrack(root, "race-\(name)") else { return ["fixture: race \(name)"] }
+            var hooks = HandoffLog.Hooks.standard, planted = false
+            hooks.beforeRename = {
+                guard !planted else { return }
+                planted = true
+                let lock = self.handoffPath(barrack, ".lock")
+                try? FileManager.default.createDirectory(at: lock, withIntermediateDirectories: false)
+                if let pid { try? pid.write(to: lock.appendingPathComponent("pid"), atomically: false, encoding: .utf8) }
             }
-            if pid != Self.foreignPid { failures.append("touched aib's lock (\(stage)): \(pid.debugDescription)") }
+            let wrote = HandoffLog.append(line, barrack: barrack.path, hooks: hooks)
+            let left = try? String(contentsOf: handoffPath(barrack, ".lock/pid"), encoding: .utf8)
+            if !planted { failures.append("fixture: nothing planted (\(name))") }
+            if wrote || entries(barrack).contains("log.jsonl") { failures.append("wrote under aib's lock (\(name))") }
+            if left != pid { failures.append("touched aib's lock (\(name)): \(String(describing: left))") }
+            if entries(barrack) != [".lock"] { failures.append("left behind (\(name)): \(entries(barrack).sorted())") }
+        }
+        guard let staging = handoffBarrack(root, "staging") else { return failures + ["fixture: staging"] }
+        var hooks = HandoffLog.Hooks.standard, blocked = false
+        hooks.afterMkdir = {
+            for name in self.entries(staging) where name.hasPrefix(".lock") {
+                blocked = chmod(self.handoffPath(staging, name).path, 0o500) == 0
+            }
+        }
+        let wrote = HandoffLog.append(line, barrack: staging.path, hooks: hooks)
+        if !blocked { failures.append("fixture: staging chmod") }
+        if wrote || !entries(staging).isEmpty { failures.append("a failed staging left \(entries(staging).sorted()), wrote=\(wrote)") }
+        return failures + movedCases(line, root: root)
+    }
+
+    /// R2: aib's reclaim may move `.lock` away while we hold it (it puts it back
+    /// when the pid is not the one it judged). Our pid leaves the folder we hold
+    /// wherever it went, so a lock put back is empty and aib reclaims it later.
+    private func movedCases(_ line: String, root: URL) -> [String] {
+        var failures: [String] = []
+        for stage in ["afterRename", "beforeUnlock"] {
+            guard let barrack = handoffBarrack(root, "moved-\(stage)") else { return ["fixture: moved \(stage)"] }
+            var hooks = HandoffLog.Hooks.standard
+            let move = { _ = rename(self.handoffPath(barrack, ".lock").path, self.handoffPath(barrack, ".lock.reclaim.1").path) }
+            if stage == "afterRename" { hooks.afterRename = move } else { hooks.beforeUnlock = move }
+            let wrote = HandoffLog.append(line, barrack: barrack.path, hooks: hooks)
+            if wrote != (stage == "beforeUnlock") { failures.append("moved \(stage): wrote=\(wrote)") }
+            if !entries(barrack).contains(".lock.reclaim.1") { failures.append("fixture: nothing moved (\(stage))") }
+            if FileManager.default.fileExists(atPath: handoffPath(barrack, ".lock.reclaim.1/pid").path) {
+                failures.append("our pid stayed in the moved lock (\(stage))")
+            }
         }
         return failures
     }
 
-    /// A short write leaves the log as it was; EINTR is retried; unlock does not
-    /// depend on re-reading the pid; a FIFO with a reader still gets nothing.
+    /// A failed write leaves the log as it was (the cut back retried on EINTR);
+    /// EINTR and short writes are continued; the bytes land exactly once.
     func writeCases(_ line: String, root: URL) -> [String] {
         var failures: [String] = []
         let keep = "{\"event\":\"handoff\"}\n"
         guard let short = handoffBarrack(root, "short", log: keep), let retried = handoffBarrack(root, "eintr", log: keep),
-              let unreadable = handoffBarrack(root, "unreadable"), let piped = handoffBarrack(root, "fifo-reader") else { return ["fixture: write cases"] }
-        func bytes(_ barrack: URL) -> Data { (try? Data(contentsOf: barrack.appendingPathComponent("sessions/.handoff/log.jsonl"))) ?? Data() }
+              let pieces = handoffBarrack(root, "pieces", log: keep), let cut = handoffBarrack(root, "cut", log: keep) else { return ["fixture: write cases"] }
         var calls = 0, hooks = HandoffLog.Hooks.standard
-        hooks.write = { fd, buffer, count in
+        let failAfterFive: HandoffLog.Writer = { fd, buffer, count in
             calls += 1
             if calls == 1 { return Darwin.write(fd, buffer, min(5, count)) }
             errno = EIO
             return -1
         }
-        if HandoffLog.append(line, barrack: short.path, hooks: hooks) { failures.append("short write reported success") }
-        if bytes(short) != Data(keep.utf8) { failures.append("short write left part of a line") }
+        hooks.write = failAfterFive
+        if HandoffLog.append(line, barrack: short.path, hooks: hooks) || bytes(short) != Data(keep.utf8) { failures.append("short write left part of a line") }
+        calls = 0
         var interrupted = false
+        hooks.truncate = { fd, size in
+            if !interrupted { interrupted = true; errno = EINTR; return -1 }
+            return ftruncate(fd, size)
+        }
+        if HandoffLog.append(line, barrack: cut.path, hooks: hooks) || bytes(cut) != Data(keep.utf8) { failures.append("an interrupted cut back left part of a line") }
+        hooks = .standard
+        interrupted = false
         hooks.write = { fd, buffer, count in
             if !interrupted { interrupted = true; errno = EINTR; return -1 }
             return Darwin.write(fd, buffer, count)
@@ -247,22 +289,41 @@ extension HandoffSuite {
         if !HandoffLog.append(line, barrack: retried.path, hooks: hooks) || bytes(retried) != Data((keep + line + "\n").utf8) {
             failures.append("EINTR: the line was not written once")
         }
-        hooks = .standard
-        hooks.beforeUnlock = { _ = chmod(unreadable.appendingPathComponent("sessions/.handoff/.lock/pid").path, 0) }
-        _ = HandoffLog.append(line, barrack: unreadable.path, hooks: hooks)
-        if FileManager.default.fileExists(atPath: unreadable.appendingPathComponent("sessions/.handoff/.lock").path) {
-            failures.append("unlock re-read the pid: lock left behind")
+        calls = 0
+        hooks.write = { fd, buffer, count in calls += 1; return Darwin.write(fd, buffer, calls <= 2 ? min(3, count) : count) }
+        if !HandoffLog.append(line, barrack: pieces.path, hooks: hooks) || bytes(pieces) != Data((keep + line + "\n").utf8) {
+            failures.append("short writes were not continued exactly")
         }
-        let fifo = piped.appendingPathComponent("sessions/.handoff/log.jsonl").path
+        return failures + unlockCases(line, root: root)
+    }
+
+    /// Unlock reads nothing (an unreadable pid still frees the lock); a FIFO with
+    /// a reader gets nothing; failing appends do not leak descriptors.
+    private func unlockCases(_ line: String, root: URL) -> [String] {
+        var failures: [String] = []
+        guard let unreadable = handoffBarrack(root, "unreadable"), let piped = handoffBarrack(root, "fifo-reader"),
+              let leaky = handoffBarrack(root, "leak") else { return ["fixture: unlock cases"] }
+        var hooks = HandoffLog.Hooks.standard, chmodded = false
+        hooks.beforeUnlock = { chmodded = chmod(self.handoffPath(unreadable, ".lock/pid").path, 0) == 0 }
+        if !HandoffLog.append(line, barrack: unreadable.path, hooks: hooks) || !chmodded { failures.append("fixture: unreadable pid") }
+        if entries(unreadable) != ["log.jsonl"] { failures.append("unlock depended on the pid: \(entries(unreadable).sorted())") }
+        let fifo = handoffPath(piped, "log.jsonl").path
         guard mkfifo(fifo, 0o644) == 0 else { return failures + ["fixture: mkfifo (reader)"] }
         let reader = open(fifo, O_RDONLY | O_NONBLOCK)
         defer { if reader >= 0 { close(reader) } }
         var buffer = [UInt8](repeating: 0, count: 16)
-        if HandoffLog.append(line, barrack: piped.path) || (reader >= 0 && read(reader, &buffer, buffer.count) > 0) {
-            failures.append("wrote to a FIFO that had a reader")
-        }
+        if reader < 0 { failures.append("fixture: FIFO reader") }
+        if HandoffLog.append(line, barrack: piped.path) || read(reader, &buffer, buffer.count) > 0 { failures.append("wrote to a FIFO that had a reader") }
+        let openFiles = { (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? 0 }
+        let before = openFiles()
+        hooks = .standard
+        hooks.write = { _, _, _ in errno = EIO; return -1 }
+        for _ in 0..<Self.leakRounds { _ = HandoffLog.append(line, barrack: leaky.path, hooks: hooks) }
+        if openFiles() - before >= Self.leakRounds / 2 { failures.append("descriptors leaked: \(before) → \(openFiles())") }
         return failures
     }
+
+    private static let leakRounds = 20
 }
 
 /// A value set on another thread and read after a semaphore.

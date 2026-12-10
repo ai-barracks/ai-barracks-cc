@@ -307,6 +307,9 @@ enum AppConstants {
         static let logMode: mode_t = 0o644
         /// aib's lock on that folder: wait this long in all (20 × 50 ms), then drop the line.
         static let lockFolder = ".lock"
+        /// Our lock is made under this name + pid + a random number, with our pid
+        /// already in it, then renamed to `.lock` only if no `.lock` exists.
+        static let lockStagingPrefix = ".lock.app."
         static let lockPidFile = "pid"
         static let lockMode: mode_t = 0o700
         static let lockAttempts = 20

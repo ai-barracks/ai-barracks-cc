@@ -10,15 +10,21 @@ enum HandoffLog {
     enum Choice: String, Sendable { case handoff, legacy, cancel }
 
     typealias Writer = (Int32, UnsafeRawPointer, Int) -> Int
+    typealias Truncator = (Int32, off_t) -> Int32
 
-    /// Self-test seams: points between the lock steps (to play aib reclaiming the
-    /// lock) and the write used for the log line (to inject short writes).
+    /// Self-test seams: points between the lock steps (to play aib holding or
+    /// reclaiming the lock) and the calls that write and cut back the log line.
     struct Hooks {
         var afterMkdir: (() -> Void)?
-        var afterOpenLock: (() -> Void)?
+        var beforeRename: (() -> Void)?
+        var afterRename: (() -> Void)?
         var beforeUnlock: (() -> Void)?
         var write: Writer
-        static var standard: Hooks { Hooks(afterMkdir: nil, afterOpenLock: nil, beforeUnlock: nil, write: { Darwin.write($0, $1, $2) }) }
+        var truncate: Truncator
+        static var standard: Hooks {
+            Hooks(afterMkdir: nil, beforeRename: nil, afterRename: nil, beforeUnlock: nil,
+                  write: { Darwin.write($0, $1, $2) }, truncate: { ftruncate($0, $1) })
+        }
     }
 
     private struct Entry: Encodable {
@@ -66,7 +72,7 @@ enum HandoffLog {
         defer { close(folder) }
         guard let held = lock(in: folder, hooks: hooks) else { return false }
         defer { hooks.beforeUnlock?(); unlock(held, in: folder) }
-        return appendLog(line + "\n", in: folder, write: hooks.write)
+        return appendLog(line + "\n", in: folder, hooks: hooks)
     }
 
     private static func openDirectory(_ name: String, in parent: Int32) -> Int32? {
@@ -76,15 +82,15 @@ enum HandoffLog {
 
     /// The whole text to a regular log file (created if missing). A short or failed
     /// write is cut back to the old size, so aib's next line never lands on half of ours.
-    private static func appendLog(_ text: String, in folder: Int32, write: Writer) -> Bool {
+    private static func appendLog(_ text: String, in folder: Int32, hooks: Hooks) -> Bool {
         let fd = openat(folder, AppConstants.Handoff.logFile, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC,
                         AppConstants.Handoff.logMode)
         guard fd >= 0 else { return false }
         defer { close(fd) }
         var info = stat()
         guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
-        if writeAll(fd, Array(text.utf8), write: write) { return true }
-        _ = ftruncate(fd, info.st_size)
+        if writeAll(fd, Array(text.utf8), write: hooks.write) { return true }
+        while hooks.truncate(fd, info.st_size) != 0 && errno == EINTR {}
         return false
     }
 
@@ -103,59 +109,72 @@ enum HandoffLog {
     /// The lock folder we made, held open from taking it until giving it back.
     private struct Held { let fd: Int32; let device: dev_t; let inode: ino_t }
 
-    /// aib's lock (`scripts/handoff.sh`): `mkdir .lock`, then our pid in it, so aib
-    /// can reclaim it if the app dies. A lock held by someone else is waited on
-    /// briefly, then the line is dropped (never taken over from here).
+    /// aib's lock (`scripts/handoff.sh`) is a `.lock` folder holding the owner's
+    /// pid; aib reclaims it when that pid is dead, or when it has none and is over
+    /// a minute old. Ours is made complete under a name of our own (pid already in
+    /// it) and renamed to `.lock` only if none exists, so it never looks abandoned
+    /// and aib's own lock — even empty, between its mkdir and pid — is never
+    /// touched. A held lock is waited on briefly, then the line is dropped.
     private static func lock(in folder: Int32, hooks: Hooks) -> Held? {
+        let staging = AppConstants.Handoff.lockStagingPrefix + "\(getpid()).\(UInt32.random(in: 0...UInt32.max))"
+        guard let held = stage(staging, in: folder, hooks: hooks) else { return nil }
         for _ in 0..<AppConstants.Handoff.lockAttempts {
-            if mkdirat(folder, AppConstants.Handoff.lockFolder, AppConstants.Handoff.lockMode) == 0 {
-                hooks.afterMkdir?()
-                return claim(in: folder, hooks: hooks)
+            hooks.beforeRename?()
+            if renameatx_np(folder, staging, folder, AppConstants.Handoff.lockFolder, UInt32(RENAME_EXCL)) == 0 {
+                hooks.afterRename?()
+                if isCurrent(held, in: folder) { return held }
+                release(held)
+                return nil
             }
-            guard errno == EEXIST else { return nil }
+            guard errno == EEXIST else { break }
             usleep(AppConstants.Handoff.lockWaitMicroseconds)
         }
+        release(held)
+        unlinkat(folder, staging, AT_REMOVEDIR)
         return nil
     }
 
-    /// The folder we made is ours once our pid is in it (created with O_EXCL, so an
-    /// aib pid already there is never appended to) and `.lock` still names that same
-    /// folder. If aib reclaimed it in between, its lock is left exactly as it is.
-    private static func claim(in folder: Int32, hooks: Hooks) -> Held? {
-        guard let fd = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else { return nil }
-        var info = stat()
-        guard fstat(fd, &info) == 0 else { close(fd); return nil }
-        let held = Held(fd: fd, device: info.st_dev, inode: info.st_ino)
-        hooks.afterOpenLock?()
-        let pid = openat(fd, AppConstants.Handoff.lockPidFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, AppConstants.Handoff.logMode)
-        guard pid >= 0 else {
-            if errno != EEXIST, isCurrent(held, in: folder) { unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR) }
-            close(fd)
+    /// The staging folder with our pid in it, held open; on any failure it is removed
+    /// (by its own name, which nobody else uses).
+    private static func stage(_ name: String, in folder: Int32, hooks: Hooks) -> Held? {
+        guard mkdirat(folder, name, AppConstants.Handoff.lockMode) == 0 else { return nil }
+        hooks.afterMkdir?()
+        guard let fd = openDirectory(name, in: folder) else {
+            unlinkat(folder, name, AT_REMOVEDIR)
             return nil
         }
-        let wrote = writeAll(pid, Array("\(getpid())\n".utf8), write: { Darwin.write($0, $1, $2) })
-        close(pid)
-        if wrote && isCurrent(held, in: folder) { return held }
-        unlinkat(fd, AppConstants.Handoff.lockPidFile, 0)
-        if isCurrent(held, in: folder) { unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR) }
+        let pid = openat(fd, AppConstants.Handoff.lockPidFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, AppConstants.Handoff.logMode)
+        let wrote = pid >= 0 && writeAll(pid, Array("\(getpid())\n".utf8), write: { Darwin.write($0, $1, $2) })
+        if pid >= 0 { close(pid) }
+        var info = stat()
+        if wrote && fstat(fd, &info) == 0 { return Held(fd: fd, device: info.st_dev, inode: info.st_ino) }
+        if pid >= 0 { unlinkat(fd, AppConstants.Handoff.lockPidFile, 0) }
         close(fd)
+        unlinkat(folder, name, AT_REMOVEDIR)
         return nil
     }
 
     /// Whether `.lock` still names the folder we hold (an open folder's inode is
-    /// never reused, so a reclaimed and remade lock never matches).
+    /// never reused, so a moved or remade lock never matches).
     private static func isCurrent(_ held: Held, in folder: Int32) -> Bool {
         var info = stat()
         return fstatat(folder, AppConstants.Handoff.lockFolder, &info, AT_SYMLINK_NOFOLLOW) == 0
             && info.st_dev == held.device && info.st_ino == held.inode
     }
 
-    /// Gives back only the folder we hold, without opening or reading anything again
-    /// (so running out of descriptors or an unreadable pid cannot leave it behind).
-    private static func unlock(_ held: Held, in folder: Int32) {
-        defer { close(held.fd) }
-        guard isCurrent(held, in: folder) else { return }
+    /// Our pid out of the folder we hold, wherever it is now (aib's reclaim may have
+    /// moved it and may put it back): an empty lock is one aib reclaims.
+    private static func release(_ held: Held) {
         unlinkat(held.fd, AppConstants.Handoff.lockPidFile, 0)
-        unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
+        close(held.fd)
+    }
+
+    /// Gives back the lock without opening or reading anything (so running out of
+    /// descriptors or an unreadable pid cannot leave it behind); the folder is
+    /// removed only while `.lock` is still ours.
+    private static func unlock(_ held: Held, in folder: Int32) {
+        let current = isCurrent(held, in: folder)
+        release(held)
+        if current { unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR) }
     }
 }
