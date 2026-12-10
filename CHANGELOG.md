@@ -5,7 +5,7 @@
 - **인계 시트에서 "기존 방식"도 고를 수 있음**: 지금까지는 aib가 오래됐거나 근거를 못 가져올 때만 보였음. 이제 근거가 준비된 시트에도 보조 버튼으로 있음(Return은 그대로 "시작").
 - **Continue 선택 로그**(실험 E1, [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)): 시트를 닫을 때 시작·기존 방식·취소 중 무엇을 골랐는지를 `sessions/.handoff/log.jsonl`에 한 줄로 남김. 내용은 시각, 선택, 그때의 상태, 세션 ID, 클라이언트, 앱·aib 버전이며, 경로·프롬프트·검색어는 남기지 않음. aib가 만든 실제 `sessions/.handoff` 폴더에만 덧붙이고, 폴더를 새로 만들거나 심볼릭 링크를 따라 쓰지 않음. aib와 같은 잠금(`.lock` + pid)을 잡고 쓰므로 aib의 기록과 섞이지 않음(1초 안에 못 잡으면 그 줄은 남기지 않고, 남의 잠금은 풀지 않음). 쓰기는 메인 스레드 밖에서 하고, 로그 자리에 파이프·장치 파일이 있으면 쓰지 않음. HO-05
 - **실험 등록부**: `docs/EXPERIMENTS.md`. 인계 시트, 세션 Done·Check(aib 1.8.0), IMPOSSIBLE.md를 등록하고, 판정일에 사람이 제거·유지·연장(한 번만) 중 하나를 정함.
-- **README**: "확인한 것만 냅니다" 절(기능별 검사 ID, 커밋별 리뷰와 '리뷰된 커밋 N/M', 실험 판정일, 사람 검사 — Addy Osmani 에세이를 반영한 aib 설계 노트와 같은 생각), 배럭 소개에 Done·Check와 RULES 상한, aib 1.8.0 권장.
+- **README**: "확인한 것만 냅니다" 절(기능별 검사 ID, 커밋별 리뷰와 '리뷰된 커밋 N/M', 실험 판정일, 사람 검사 — Addy Osmani의 에세이 ["Your Ambition is your Agent's Bottleneck"](https://x.com/addyosmani/article/2128026328871952420)를 반영한 aib 설계 노트와 같은 생각), docs/EXPERIMENTS.md 배경에 같은 출처, 배럭 소개에 Done·Check와 RULES 상한, aib 1.8.0 권장.
 
 ## [2.5.1] - 2026-12-10
 

@@ -260,7 +260,7 @@ flowchart TB
 
 ## 🎯 확인한 것만 냅니다
 
-에이전트와 함께 만들면 기능은 빨리 늘어납니다. 그래서 CommandCenter는 **얼마나 만들었나보다 무엇을 확인했나**를 출시 기준으로 둡니다. [Addy Osmani의 에세이](https://x.com/addyosmani/article/2128026328871952420)를 aib에 반영한 [설계 노트](https://github.com/ai-barracks/ai-barracks#설계-노트-osmani-에세이를-읽고-우리-식으로-바꾼-것)와 같은 생각입니다.
+에이전트와 함께 만들면 기능은 빨리 늘어납니다. 그래서 CommandCenter는 **얼마나 만들었나보다 무엇을 확인했나**를 출시 기준으로 둡니다. Addy Osmani의 에세이 ["Your Ambition is your Agent's Bottleneck"](https://x.com/addyosmani/article/2128026328871952420)(2026-12-02)를 aib에 반영한 [설계 노트](https://github.com/ai-barracks/ai-barracks#설계-노트-osmani-에세이를-읽고-우리-식으로-바꾼-것)와 같은 생각입니다.
 
 - **기능마다 검사 ID**: 화면·기능마다 자체 검사(`--selftest`, 예: Continue 기록은 HO-05)가 있고, 출시 빌드는 unit·agents·integration·입력·선택 검사를 모두 통과해야 냅니다. 버그는 먼저 실패하는 테스트를 넣고 고칩니다.
 - **커밋마다 다른 모델의 리뷰**: 비자명한 커밋은 Codex가 리뷰하고, 릴리스 노트에 "리뷰된 커밋 N/M"과 생략 사유를 적습니다.
