@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [2.5.1] - 2026-12-10
 
 2.5.0 찾기의 경합 4건을 고쳤습니다(출시 뒤 Codex gpt-6-astra 재리뷰).
 
