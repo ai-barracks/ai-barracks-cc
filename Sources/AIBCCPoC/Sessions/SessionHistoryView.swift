@@ -36,14 +36,16 @@ struct SessionHistoryView: View {
             VStack(spacing: 0) {
                 filters
                 List(filtered, selection: $selection) { record in
-                    SessionRow(record: record, live: live(for: record), snippet: Self.snippet(record, query: query)).tag(record.id)
+                    SessionRow(record: record, live: live(for: record), snippet: Self.snippet(record, query: query),
+                               terms: TextSearch.words(query)).tag(record.id)
                 }
                 Text("\(filtered.count) / \(records.count)").font(Tokens.Font.meta)
                     .foregroundStyle(Tokens.textTertiary).padding(6)
             }
         } detail: {
             if let detail {
-                SessionDetailView(detail: detail, workspace: workspace, barrack: barrack.path, live: live(for: detail.record))
+                SessionDetailView(detail: detail, workspace: workspace, barrack: barrack.path, live: live(for: detail.record),
+                                  terms: TextSearch.words(query))
                     .id(detail.record.id)
             } else {
                 ContentUnavailableView(filtered.isEmpty ? "표시할 세션이 없습니다" : "세션을 선택하세요", systemImage: "clock.arrow.circlepath")
@@ -195,6 +197,7 @@ private struct SessionRow: View {
     let record: SessionRecord
     let live: LiveSession?
     let snippet: String?
+    let terms: [String]
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Spacing.s) {
@@ -205,7 +208,8 @@ private struct SessionRow: View {
                 Text("\(record.client) · \(record.started) · \(record.status)")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1)
                 if let snippet {
-                    Text(snippet).font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
+                    Text(Highlight.attributed(snippet, terms: terms, find: "", current: nil))
+                        .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
                 }
             }
         }
@@ -218,19 +222,34 @@ private struct SessionDetailView: View {
     let workspace: WorkspaceModel
     let barrack: String
     let live: LiveSession?
+    /// The list-search words, painted in the record (FD-01).
+    let terms: [String]
     @State private var showRaw = false
     @State private var handoff: HandoffTarget?
+    @State private var find = FindState()
+    /// Word places the rendered record shows ("원문"); nil until it reported.
+    @State private var rawTermCount: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header.padding(Tokens.Spacing.l)
             if detail.seal == .modified || detail.seal == .invalid { sealBanner }
             Divider()
+            FindStrip(state: $find, terms: terms, termCount: showRaw ? rawTermCount : wordPlaces,
+                      elsewhere: showRaw ? "작업·ID·클라이언트" : "작업·ID·Retries 등 이 보기에 없는 칸('원문'에서 확인)")
+                .padding(.top, find.isPresented || !terms.isEmpty ? Tokens.Spacing.s : 0)
             if showRaw {
-                MarkdownWebView(source: detail.raw, documentURL: nil, revision: detail.raw.hashValue, onRendererFailure: { _ in })
+                MarkdownWebView(source: detail.raw, documentURL: URL(string: "aib-session:\(detail.record.id)"),
+                                revision: detail.raw.hashValue, onRendererFailure: { _ in },
+                                marks: find.marks(terms: terms), onMarks: { find.update(count: $0.count); rawTermCount = $0.terms })
             } else {
                 sections
             }
+        }
+        .onChange(of: showRaw) {
+            // The other view opens at its top too (no scroll until Return or ⌘G).
+            find.restart(reveal: false)
+            rawTermCount = nil
         }
         .sheet(item: $handoff) { target in HandoffSheet(workspace: workspace, target: target, barrack: barrack) }
     }
@@ -241,7 +260,7 @@ private struct SessionDetailView: View {
             // pane narrowed raised the window's minimum height in a loop
             // until AppKit aborted (UX-02).
             let title = detail.record.task.isEmpty ? detail.record.id : detail.record.task
-            Text(title).font(Tokens.Font.title).lineLimit(1).truncationMode(.tail).help(title)
+            Text(Highlight.attributed(title, terms: terms, find: "", current: nil)).font(Tokens.Font.title).lineLimit(1).truncationMode(.tail).help(title)
             Text("\(detail.record.client) · \(detail.record.started) → \(detail.record.ended) · \(detail.record.status)")
                 .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
             if !detail.record.continues.isEmpty && detail.record.continues != "(없음)" {
@@ -269,6 +288,7 @@ private struct SessionDetailView: View {
                     workspace.runInPane(title: "monitor", command: SessionRecords.monitorCommand(sessionID: detail.record.id))
                 }
                 Toggle("원문", isOn: $showRaw).toggleStyle(.button)
+                FindButton(state: $find)
             }
             .controlSize(.small)
         }
@@ -286,25 +306,51 @@ private struct SessionDetailView: View {
         .background(Tokens.orange.opacity(0.12))
     }
 
+    /// The record's rows in the order the sections show them.
+    private var rows: [SectionRow] {
+        SectionRow.rows("Log", detail.log) + SectionRow.rows("Decisions", detail.decisions)
+            + SectionRow.rows("Blockers", detail.blockers) + SectionRow.rows("Wiki Extractions", detail.wikiExtractions)
+            + SectionRow.rows("Identity Suggestions", detail.identitySuggestions)
+            + (detail.violations.map { [SectionRow(id: "Violations#0", text: $0)] } ?? [])
+    }
+
+    private var wordPlaces: Int {
+        Highlight.places(in: rows.map { ($0.id, $0.text) }, terms: terms, find: "").count
+    }
+
+    /// The sections with the words and the find text painted; ⌘G (or the
+    /// words' ↑↓) scrolls to the row of the current place.
     private var sections: some View {
-        List {
-            group("Log", detail.log)
-            group("Decisions", detail.decisions)
-            group("Blockers", detail.blockers)
-            group("Wiki Extractions", detail.wikiExtractions)
-            group("Identity Suggestions", detail.identitySuggestions)
-            if let violations = detail.violations {
-                Section("Violations") { Text(violations).font(.system(size: 11).monospaced()) }
+        let places = Highlight.places(in: rows.map { ($0.id, $0.text) }, terms: terms, find: find.activeFind)
+        let current = find.place(in: places)
+        let paint = { (row: SectionRow) in
+            Highlight.attributed(row.text, terms: terms, find: find.activeFind, current: current?.row == row.id ? current?.index : nil)
+        }
+        return ScrollViewReader { proxy in
+            List {
+                group("Log", detail.log, paint)
+                group("Decisions", detail.decisions, paint)
+                group("Blockers", detail.blockers, paint)
+                group("Wiki Extractions", detail.wikiExtractions, paint)
+                group("Identity Suggestions", detail.identitySuggestions, paint)
+                if let violations = detail.violations {
+                    Section("Violations") {
+                        Text(paint(SectionRow(id: "Violations#0", text: violations))).font(.system(size: 11).monospaced())
+                            .id("Violations#0")
+                    }
+                }
             }
+            .onChange(of: places.count, initial: true) { find.update(count: places.count) }
+            .onChange(of: find.reveal) { if let current { proxy.scrollTo(current.row, anchor: .center) } }
         }
     }
 
     @ViewBuilder
-    private func group(_ title: String, _ items: [String]) -> some View {
+    private func group(_ title: String, _ items: [String], _ paint: @escaping (SectionRow) -> AttributedString) -> some View {
         if !items.isEmpty {
             Section("\(title) (\(items.count))") {
                 ForEach(SectionRow.rows(title, items)) { row in
-                    Text(row.text).font(Tokens.Font.body).textSelection(.enabled)
+                    Text(paint(row)).font(Tokens.Font.body).textSelection(.enabled)
                 }
             }
         }

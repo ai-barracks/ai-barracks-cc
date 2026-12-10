@@ -277,6 +277,16 @@ enum AppConstants {
         static let snippetLead = 24
     }
 
+    /// ⌘F in a reader (FD-01).
+    enum Find {
+        /// Typing pauses this long before the text is searched (a long
+        /// record is painted once, not on every key).
+        static let settleDelay = Duration.milliseconds(150)
+        /// A Return this soon after the text settled only shows the first
+        /// place: with Hangul the same Return commits the last syllable.
+        static let commitGrace: TimeInterval = 0.25
+    }
+
     enum Wiki {
         /// The Wiki list order the user last picked (WikiSort raw value).
         static let sortKey = "wikiSort"

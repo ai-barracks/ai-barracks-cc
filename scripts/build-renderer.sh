@@ -15,5 +15,5 @@ NODE_PATH="$NODE_MODULES" "$NODE_MODULES/.bin/esbuild" \
   "$ROOT/Renderer/src/render.js" \
   --bundle --format=iife --minify --target=safari17 \
   --outfile="$OUT/renderer.js"
-cp "$ROOT/Renderer/src/index.html" "$ROOT/Renderer/src/style.css" "$OUT/"
+cp "$ROOT/Renderer/src/index.html" "$ROOT/Renderer/src/style.css" "$ROOT/Renderer/src/highlight.js" "$OUT/"
 echo "renderer bundled: $OUT"

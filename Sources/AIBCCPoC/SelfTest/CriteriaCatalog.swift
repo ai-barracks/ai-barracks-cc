@@ -147,6 +147,7 @@ enum CriteriaCatalog {
         .init(id: "SP-01", title: "상하 2분할(v1 Split V)", blocking: false, requires: ["SP-01a", "SP-01b"]),
         .init(id: "WK-01", title: "Wiki 목록 메타데이터(v1 Index·Recent Changes)", blocking: false, requires: ["WK-01a"]),
         .init(id: "WK-02", title: "Wiki 목록 검색(이름·요약·본문)·정렬(Index·이름·날짜 오름/내림차순)", blocking: false, requires: ["WK-02a", "WK-02b"]),
+        .init(id: "FD-01", title: "본문 찾기(⌘F)·검색어 강조(History·Wiki·Rules)", blocking: false, requires: ["FD-01a", "FD-01b", "FD-01c", "FD-01d"]),
         .init(id: "HS-01", title: "기록: 빈 세션 숨기기(v1)", blocking: false, requires: ["HS-01a"]),
         .init(id: "HS-02", title: "기록: 클라이언트와 상관없이 최신순, 작업·ID·본문 검색", blocking: false, requires: ["HS-02a", "HS-02b"]),
         .init(id: "HS-03", title: "기록: Status 뒤 설명이 붙어도 상태·Continue 인식", blocking: false, requires: ["HS-03a"]),

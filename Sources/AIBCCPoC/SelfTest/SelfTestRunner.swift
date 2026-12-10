@@ -99,7 +99,7 @@ struct SelfTestRunner {
 
     private func runSuite(_ name: String, harness: SelfTestHarness) async -> [TestResult] {
         switch name {
-        case "unit": return UnitSuite().run() + DocumentSuite().run() + SkillSuite().run() + HandoffSuite().run() + [OverviewSuite().run(), ScrollbackSuite().run(), V1ImportSuite().run()] + ActivationSuite().run() + [await ActivationSettingsTests.run(), CrashTraceProbe.run(), await BarrackSyncTests.run()] + (await UnitSuite().runAsync()) + (await GitSuite().run()) + (await ProviderSuite().run()) + [await ReviewR5Suite().run()] + ReviewR6Suite().run() + [await ReviewR6Suite().writeLock()] + (await ReviewR7Suite().run()) + [WrapUpTests.rule(), CodexWrapUpTests.rules(), await CodexWrapUpTests.discovery(), await UserShellTests.run()] + (await AgentSetupTests.run()) + [ ShortcutTests.rules(), UpdateTests.rules(), await UpdateTests.installs(), await GitHubAPITests.run()] + HistoryTests.run() + WikiSearchTests.run()
+        case "unit": return UnitSuite().run() + DocumentSuite().run() + SkillSuite().run() + HandoffSuite().run() + [OverviewSuite().run(), ScrollbackSuite().run(), V1ImportSuite().run()] + ActivationSuite().run() + [await ActivationSettingsTests.run(), CrashTraceProbe.run(), await BarrackSyncTests.run()] + (await UnitSuite().runAsync()) + (await GitSuite().run()) + (await ProviderSuite().run()) + [await ReviewR5Suite().run()] + ReviewR6Suite().run() + [await ReviewR6Suite().writeLock()] + (await ReviewR7Suite().run()) + [WrapUpTests.rule(), CodexWrapUpTests.rules(), await CodexWrapUpTests.discovery(), await UserShellTests.run()] + (await AgentSetupTests.run()) + [ ShortcutTests.rules(), UpdateTests.rules(), await UpdateTests.installs(), await GitHubAPITests.run()] + HistoryTests.run() + WikiSearchTests.run() + HighlightTests.run()
         case "agents": return await AgentSuite(harness: harness).run() + [await SkillSuite().syncIntegration(), await BarrackAdminSuite().run()]
             + (await WrapUpTests(harness: harness).run()) + (await CodexWrapUpTests(harness: harness).run()) + (await ShortcutTests(harness: harness).run())
         case "packaging": return await PackagingSuite(harness: harness).run()
@@ -108,7 +108,7 @@ struct SelfTestRunner {
         case "selection": return await SelectionSuite(harness: harness).run()
         case "lifecycle": return await LifecycleSuite(harness: harness).run()
         case "load": return await LoadSuite(harness: harness).run()
-        case "integration": return await IntegrationSuite(harness: harness).run()
+        case "integration": return await IntegrationSuite(harness: harness).run() + [await FindHighlightTests.webView(), FindHighlightTests.menus()]
         case "persist1": return await PersistSuite(harness: harness).phaseOne()
         case "repro10": return await ReproSuite(harness: harness).run()
         case "repro-r5": return await RenderSuite(harness: harness).run()

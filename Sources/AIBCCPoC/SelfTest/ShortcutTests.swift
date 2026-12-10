@@ -33,6 +33,8 @@ struct ShortcutTests {
             ("no ⌘", store.assign(KeyChord(kVK_ANSI_P, .option), to: .palette), .needsCommand),
             ("⌘Q", store.assign(KeyChord(kVK_ANSI_Q, .command), to: .palette), .reserved("종료")),
             ("⌘V", store.assign(KeyChord(kVK_ANSI_V, .command), to: .palette), .reserved("붙여넣기")),
+            ("⌘F", store.assign(KeyChord(kVK_ANSI_F, .command), to: .palette), .reserved("본문 찾기")),
+            ("⇧⌘G", store.assign(KeyChord(kVK_ANSI_G, [.command, .shift]), to: .palette), .reserved("이전 찾기")),
             ("taken ⌘N", store.assign(KeyChord(kVK_ANSI_N, .command), to: .palette), .taken(.newAgent)),
             ("escape", store.assign(KeyChord(kVK_Escape, .command), to: .palette), .unknownKey),
             ("⌘⇧P", store.assign(commandShiftP, to: .palette), nil),

@@ -40,6 +40,8 @@ final class ShortcutStore {
         KeyChord(kVK_ANSI_Equal, .command): "글꼴 크게", KeyChord(kVK_ANSI_Minus, .command): "글꼴 작게",
         KeyChord(kVK_ANSI_0, .command): "글꼴 원래대로", KeyChord(kVK_ANSI_F, [.command, .control]): "전체 화면",
         KeyChord(kVK_ANSI_L, [.command, .option, .shift]): "입력 호출 로그 저장",
+        KeyChord(kVK_ANSI_F, .command): "본문 찾기", KeyChord(kVK_ANSI_G, .command): "다음 찾기",
+        KeyChord(kVK_ANSI_G, [.command, .shift]): "이전 찾기",
     ]
 
     private let defaults: UserDefaults

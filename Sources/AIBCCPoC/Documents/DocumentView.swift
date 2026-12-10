@@ -41,6 +41,9 @@ struct DocumentView: View {
     @State private var wikiTexts: [URL: String] = [:]
     @State private var wikiQuery = ""
     @AppStorage(AppConstants.Wiki.sortKey) private var wikiSort = WikiSort.index
+    /// ⌘F in the shown document, and the list-search words it shows (FD-01).
+    @State private var find = FindState()
+    @State private var termCount: Int?
 
     var body: some View {
         if documents.isEmpty {
@@ -91,7 +94,11 @@ struct DocumentView: View {
         .onChange(of: destination) { selection = takePending() ?? firstShown }
         .onChange(of: barrack.id) { selection = takePending() ?? firstShown }
         .onChange(of: pending) { if let next = takePending() { selection = next } }
-        .onChange(of: selection, initial: true) { load() }
+        .onChange(of: selection, initial: true) {
+            find.restart(reveal: false)
+            termCount = nil
+            load()
+        }
         .onChange(of: changes) { if !isEditing && !isListEditing { load() } }
         .task(id: WikiReload(destination: destination, barrack: barrack.id, changes: changes)) {
             let isWiki = destination == .wiki
@@ -118,6 +125,12 @@ struct DocumentView: View {
         }
     }
 
+    /// The rendered document is shown (find works there, FD-01).
+    private var isReading: Bool { !isEditing && !isListEditing && source != nil && failure == nil }
+
+    /// The Wiki list-search words, painted in the document (FD-01).
+    private var terms: [String] { destination == .wiki ? TextSearch.words(wikiQuery) : [] }
+
     /// A raw edit with changes, or a form editor (whose changes it holds).
     private var isDirty: Bool { isEditing && draft != original || isListEditing }
 
@@ -142,6 +155,7 @@ struct DocumentView: View {
                     OwnershipSeal(ownership: ownership)
                 }
                 Spacer()
+                if isReading { FindButton(state: $find).fixedSize() }
                 // Buttons are AppKit controls that will not go below their
                 // own width; a layout that assumed they could kept
                 // invalidating it on a narrow window until AppKit aborted
@@ -149,6 +163,7 @@ struct DocumentView: View {
                 editControls.fixedSize()
             }
             .padding(Tokens.Spacing.m)
+            if isReading { FindStrip(state: $find, terms: terms, termCount: termCount) }
             if isListEditing, let original, let file = loadedFile, file == selection, let kind = StructuredKind(file: file) {
                 // Identity = file + text it was opened on: the form's state
                 // must never carry over from another file or an older text.
@@ -162,7 +177,8 @@ struct DocumentView: View {
                 RawSourceView(source: source, reason: failure)
             } else if let source {
                 MarkdownWebView(source: source, documentURL: selection, revision: source.hashValue,
-                                onRendererFailure: { failure = $0 })
+                                onRendererFailure: { failure = $0 }, marks: find.marks(terms: terms),
+                                onMarks: { find.update(count: $0.count); termCount = $0.terms })
             } else {
                 ContentUnavailableView("문서 없음", systemImage: "doc")
             }
@@ -326,7 +342,8 @@ struct DocumentView: View {
             }
             if destination == .wiki, isSearchingWiki,
                let snippet = WikiSearch.snippet(for: file, wiki: wiki, text: wikiTexts[file], query: wikiQuery) {
-                Text(snippet).font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
+                Text(Highlight.attributed(snippet, terms: terms, find: "", current: nil))
+                    .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
             }
         }
         .help(entry.map { "\($0.name) — \($0.file)" } ?? file.lastPathComponent)
