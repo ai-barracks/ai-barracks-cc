@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- **인계 시트에서 "기존 방식"도 고를 수 있음**: 지금까지는 aib가 오래됐거나 근거를 못 가져올 때만 보였음. 이제 근거가 준비된 시트에도 보조 버튼으로 있음(Return은 그대로 "시작").
+- **Continue 선택 로그**(실험 E1, [docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)): 시트를 닫을 때 시작·기존 방식·취소 중 무엇을 골랐는지를 `sessions/.handoff/log.jsonl`에 한 줄로 남김. 내용은 시각, 선택, 그때의 상태, 세션 ID, 클라이언트, 앱·aib 버전이며, 경로·프롬프트·검색어는 남기지 않음. aib가 만든 실제 `sessions/.handoff` 폴더에만 덧붙이고, 폴더를 새로 만들거나 심볼릭 링크를 따라 쓰지 않음. HO-05
+- **실험 등록부**: `docs/EXPERIMENTS.md`. 인계 시트, 세션 Done·Check(aib 1.8.0), IMPOSSIBLE.md를 등록하고, 판정일에 사람이 제거·유지·연장(한 번만) 중 하나를 정함.
+
 ## [2.5.1] - 2026-12-10
 
 2.5.0 찾기의 경합 4건을 고쳤습니다(출시 뒤 Codex gpt-6-astra 재리뷰).

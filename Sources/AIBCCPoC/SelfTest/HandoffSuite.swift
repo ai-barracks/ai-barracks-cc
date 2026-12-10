@@ -10,7 +10,7 @@ struct HandoffSuite {
     """#
 
     func run() -> [TestResult] {
-        [parsing(), classification(), commands(), addPaths()]
+        [parsing(), classification(), commands(), addPaths(), continueLog()]
     }
 
     private func check(_ id: String, _ title: String, _ failures: [String], _ start: ContinuousClock.Instant) -> TestResult {
@@ -99,5 +99,57 @@ struct HandoffSuite {
         let dated = HandoffPreview.Item(id: "a:2", path: "a", line: 2, date: "2026-11-30", kind: "wiki", text: "[2026-11-30] x", score: 1, matched: [], renderBytes: 1)
         if HandoffSheet.dated(item) != "[2026-11-13] native" || HandoffSheet.dated(dated) != "[2026-11-30] x" { failures.append("date tag") }
         return check("HO-04", "직접 추가 = 배럭 안 일반 파일만(절대·..·없음·링크·폴더·링크 폴더로 밖 거부), 날짜 표시", failures, start)
+    }
+
+    /// Experiment E1: the sheet's choice as one JSON line, appended only into a
+    /// real `sessions/.handoff` aib made — never created, never through a symlink.
+    private func continueLog() -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        let now = Date(timeIntervalSince1970: 1_797_000_000)
+        let line = HandoffLog.line(.cancel, phase: "ready", sessionID: "claude-20261210-1", client: "codex", app: "2.5.2", aib: "1.7.2", now: now)
+        let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: String] ?? [:]
+        if Set(object.keys) != ["ts", "event", "choice", "phase", "src", "client", "app", "aib"] { failures.append("keys \(object.keys.sorted())") }
+        if object["event"] != "continue" || object["choice"] != "cancel" || object["phase"] != "ready" || object["src"] != "claude-20261210-1"
+            || object["client"] != "codex" || object["app"] != "2.5.2" || object["aib"] != "1.7.2" { failures.append("values \(line)") }
+        if object["ts"]?.range(of: #"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"#, options: .regularExpression) == nil { failures.append("ts \(object["ts"] ?? "nil")") }
+        if line.contains("\n") || line.contains("/") { failures.append("one line, no paths: \(line)") }
+        let noAib = HandoffLog.line(.legacy, phase: "unsupported", sessionID: "s", client: "claude", app: "dev", aib: nil, now: now)
+        if noAib.contains("\"aib\"") || !noAib.contains("\"choice\":\"legacy\"") { failures.append("unknown aib omitted: \(noAib)") }
+        for (phase, name) in [(HandoffSheet.Phase.loading, "loading"), (.unsupported, "unsupported"), (.failed("x"), "failed")] where phase.name != name {
+            failures.append("phase \(name)")
+        }
+        failures += appendCases(line)
+        return check("HO-05", "Continue 선택 로그 = 한 줄 JSON(경로 없음), aib가 만든 실제 .handoff에만 덧붙임(만들지 않음·링크 거부)", failures, start)
+    }
+
+    private func appendCases(_ line: String) -> [String] {
+        var failures: [String] = []
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("aibcc-ho5-\(UUID().uuidString)")
+        let outside = fm.temporaryDirectory.appendingPathComponent("aibcc-ho5-out-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root); try? fm.removeItem(at: outside) }
+        func barrack(_ name: String) -> URL { root.appendingPathComponent(name) }
+        func lines(_ url: URL) -> [String] { ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        do {
+            try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+            try "keep\n".write(to: outside.appendingPathComponent("log.jsonl"), atomically: true, encoding: .utf8)
+            for name in ["none", "nohandoff", "real", "linkfile", "linkdir", "linksessions"] { try fm.createDirectory(at: barrack(name), withIntermediateDirectories: true) }
+            try fm.createDirectory(at: barrack("nohandoff/sessions"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: barrack("real/sessions/.handoff"), withIntermediateDirectories: true)
+            try fm.createDirectory(at: barrack("linkfile/sessions/.handoff"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: barrack("linkfile/sessions/.handoff/log.jsonl"), withDestinationURL: outside.appendingPathComponent("log.jsonl"))
+            try fm.createDirectory(at: barrack("linkdir/sessions"), withIntermediateDirectories: true)
+            try fm.createSymbolicLink(at: barrack("linkdir/sessions/.handoff"), withDestinationURL: outside)
+            try fm.createSymbolicLink(at: barrack("linksessions/sessions"), withDestinationURL: outside)
+        } catch { return ["fixture: \(error)"] }
+        if HandoffLog.append(line, barrack: barrack("none").path) || fm.fileExists(atPath: barrack("none/sessions").path) { failures.append("no sessions: wrote or created") }
+        if HandoffLog.append(line, barrack: barrack("nohandoff").path) || fm.fileExists(atPath: barrack("nohandoff/sessions/.handoff").path) { failures.append("no .handoff: wrote or created") }
+        let first = HandoffLog.append(line, barrack: barrack("real").path), second = HandoffLog.append(line, barrack: barrack("real").path)
+        let written = lines(barrack("real/sessions/.handoff/log.jsonl"))
+        if !first || !second || written != [line, line] { failures.append("real .handoff: \(written.count) lines") }
+        for name in ["linkfile", "linkdir", "linksessions"] where HandoffLog.append(line, barrack: barrack(name).path) { failures.append("wrote through a symlink (\(name))") }
+        if lines(outside.appendingPathComponent("log.jsonl")) != ["keep"] { failures.append("outside file changed") }
+        return failures
     }
 }

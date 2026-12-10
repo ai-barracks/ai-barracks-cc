@@ -300,6 +300,11 @@ enum AppConstants {
         static let timeout: TimeInterval = 20
         static let sheetWidth: CGFloat = 640
         static let sheetHeight: CGFloat = 620
+        /// `sessions/.handoff/log.jsonl` (aib's folder): the sheet's choice (E1).
+        static let sessionsFolder = "sessions"
+        static let logFolder = ".handoff"
+        static let logFile = "log.jsonl"
+        static let logMode: mode_t = 0o644
     }
 
     enum Activation {
