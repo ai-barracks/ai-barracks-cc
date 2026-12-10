@@ -149,9 +149,16 @@
     return last;
   }
 
+  // Return, ⌘G or a new find text: this move wins over a reload's scroll
+  // restore still waiting for its frame.
   function revealCurrent() {
     const current = document.querySelector("mark.aib-current");
-    if (current) current.scrollIntoView({ block: "center" });
+    if (!current) return;
+    if (window.aibccRestore) {
+      window.cancelAnimationFrame(window.aibccRestore);
+      window.aibccRestore = 0;
+    }
+    current.scrollIntoView({ block: "center" });
   }
 
   // Only the current place moved (⌘G): move its look, keep the rest.

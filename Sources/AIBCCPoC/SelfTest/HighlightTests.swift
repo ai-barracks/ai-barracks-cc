@@ -116,6 +116,32 @@ enum HighlightTests {
         find.update(count: 2)
         find.advance(1)
         check("⌘G then steps", find.current == 1)
+        // Another document while typing: what is typed is searched there, without a scroll.
+        find.query = "baz"
+        let revealBefore = find.marks(terms: []).reveal
+        find.restart(reveal: false)
+        find.settle(now: t0.addingTimeInterval(4))
+        check("switch keeps typed text, no scroll", find.activeFind == "baz" && find.marks(terms: []).reveal == revealBefore)
+        // Until the new text reports its count, ⌘G does not step with the old one.
+        find.update(count: 2)
+        find.query = "qux"
+        find.settle(now: t0.addingTimeInterval(5))
+        find.step(1)
+        check("no stepping on the old count", find.current == 0)
+        find.update(count: 5)
+        find.step(1); find.step(1)
+        check("steps once counted", find.current == 2)
+        // A blank text changes nothing painted: it must not wait for a count.
+        find.query = " "
+        find.settle(now: t0.addingTimeInterval(6))
+        check("clearing the find text repaints", find.counting)
+        find.update(count: 3)  // the document reports the words' places
+        find.query = "  "
+        find.settle(now: t0.addingTimeInterval(7))
+        find.close()
+        find.stepTerms(1)
+        check("words step after a blank text", find.activePlace == 0)
+        find.open()
         find.close()
         check("closed", !find.isPresented && find.marks(terms: []).find.isEmpty)
         let reveal = find.marks(terms: []).reveal

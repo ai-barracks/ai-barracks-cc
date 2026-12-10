@@ -39,6 +39,10 @@ window.aibccShow = (payload) => {
   } catch (error) {
     showRaw(container, payload.source, String(error));
   }
-  window.requestAnimationFrame(() => restoreScroll(ratio));
+  // Kept so an explicit move to a find result (highlight.js) can cancel it.
+  window.aibccRestore = window.requestAnimationFrame(() => {
+    window.aibccRestore = 0;
+    restoreScroll(ratio);
+  });
   return true;
 };

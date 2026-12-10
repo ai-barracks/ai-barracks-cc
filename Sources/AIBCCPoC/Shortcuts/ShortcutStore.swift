@@ -50,7 +50,11 @@ final class ShortcutStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        overrides = defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:]
+        let saved = defaults.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:]
+        // A key saved before a later version reserved it (⌘F·⌘G in 2.5.0)
+        // would keep taking it: the action goes back to its default.
+        overrides = saved.filter { _, stored in KeyChord(stored: stored).map { Self.reserved[$0] == nil } ?? true }
+        if overrides != saved { defaults.set(overrides, forKey: Self.defaultsKey) }
     }
 
     func chord(for action: ShortcutAction) -> KeyChord? {

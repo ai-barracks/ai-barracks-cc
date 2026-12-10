@@ -37,6 +37,9 @@ struct FindState: Equatable {
     private(set) var focus = 0
     /// The words' ↑↓ was used: their current place is shown.
     private(set) var steppingTerms = false
+    /// What is painted changed and its places are not counted yet: `count`
+    /// is the old text's, so stepping waits (`update` ends it).
+    private(set) var counting = false
 
     var isFinding: Bool { isPresented && !Highlight.isBlank(settled) }
 
@@ -63,21 +66,31 @@ struct FindState: Equatable {
     /// Searches what is typed, from its first place.
     mutating func settle(now: Date = .now) {
         guard settled != query else { return }
-        settled = query
-        settledAt = now
-        current = 0
+        take(now: now)
         reveal += 1
     }
 
     /// Another document or view: from the first place, words not stepped.
-    mutating func restart(reveal shouldReveal: Bool) {
+    /// What is typed is taken as it is, without a scroll — the pending
+    /// `settle` of the bar then has nothing left to do.
+    mutating func restart(reveal shouldReveal: Bool, now: Date = .now) {
+        if settled != query { take(now: now) }
         current = 0
         steppingTerms = false
+        counting = true
         if shouldReveal { reveal += 1 }
     }
 
+    private mutating func take(now: Date) {
+        let painted = activeFind
+        settled = query
+        settledAt = now
+        current = 0
+        if activeFind != painted { counting = true }
+    }
+
     mutating func step(_ delta: Int) {
-        guard count > 0 else { return }
+        guard count > 0, !counting else { return }
         current = ((current + delta) % count + count) % count
         reveal += 1
     }
@@ -99,7 +112,7 @@ struct FindState: Equatable {
 
     /// The words' ↑↓: the first press shows the first (or last) place.
     mutating func stepTerms(_ delta: Int) {
-        guard count > 0, !isPresented else { return }
+        guard count > 0, !isPresented, !counting else { return }
         if steppingTerms {
             step(delta)
         } else {
@@ -111,6 +124,7 @@ struct FindState: Equatable {
 
     mutating func update(count newCount: Int) {
         count = newCount
+        counting = false
         if current >= newCount { current = 0 }
     }
 

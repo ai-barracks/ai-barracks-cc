@@ -57,6 +57,14 @@ struct ShortcutTests {
         if ShortcutAction.allCases.contains(where: { store.chord(for: $0) != $0.defaultChord }) || !store.overrides.isEmpty {
             failures.append("reset all")
         }
+        // Saved before 2.5.0 reserved ⌘F·⌘G: dropped at launch, so find gets the key.
+        scratch.set([ShortcutAction.palette.rawValue: KeyChord(kVK_ANSI_F, .command).stored,
+                     ShortcutAction.wrapUp.rawValue: KeyChord(kVK_ANSI_G, [.command, .shift]).stored], forKey: ShortcutStore.defaultsKey)
+        let upgraded = ShortcutStore(defaults: scratch)
+        if upgraded.action(for: KeyChord(kVK_ANSI_F, .command)) != nil || upgraded.action(for: KeyChord(kVK_ANSI_G, [.command, .shift])) != nil
+            || upgraded.chord(for: .palette) != ShortcutAction.palette.defaultChord || !upgraded.overrides.isEmpty {
+            failures.append("a saved key that is now reserved still wins")
+        }
         if KeyChord(kVK_ANSI_W, [.command, .shift]).display != "⇧⌘W"
             || KeyChord(kVK_DownArrow, [.command, .option]).display != "⌥⌘↓" {
             failures.append("display \(KeyChord(kVK_ANSI_W, [.command, .shift]).display)")

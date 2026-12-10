@@ -118,6 +118,7 @@ enum FindHighlightTests {
             // Frames do not run in a web view outside a window: queue them and run them by hand.
             window.aibccFrames = [];
             window.requestAnimationFrame = (callback) => window.aibccFrames.push(callback);
+            window.cancelAnimationFrame = (id) => { window.aibccFrames[id - 1] = () => {}; };
             0
             """)
         let long = (1...200).map { "줄 \($0)" }.joined(separator: "\n\n") + "\n\nneedle 끝\n"
@@ -128,6 +129,13 @@ enum FindHighlightTests {
         let frames = await js("window.aibccFrame").map { "\($0)" } ?? "nil"
         await run("⌘G reveals", "window.aibccMark({terms: ['needle'], find: 'needle', current: 0, reveal: true})", count: 1, terms: 1)
         await expect("revealed", "window.aibccReveals", "1")
+        // A reload restores its scroll a frame later; ⌘G in between must win.
+        _ = await js("window.aibccFrames.splice(0); window.scrollTo(0, 0); 0")
+        await run("reload", "window.aibccShow({source: \(Self.quoted(long)), keepScroll: true, marks: {terms: ['needle'], find: 'needle', current: 0}})",
+                  count: 1, terms: 1)
+        await run("⌘G before the frame", "window.aibccMark({terms: ['needle'], find: 'needle', current: 0, reveal: true})", count: 1, terms: 1)
+        _ = await js("window.aibccFrames.splice(0).forEach((callback) => callback(0)); 0")
+        await expect("reveal kept", "window.scrollY > 0", "1")
         // Dark: where a word and the find text overlap, the fill is still the find text's.
         web.appearance = NSAppearance(named: .darkAqua)
         await run("dark", show("{terms: ['needle'], find: 'needle', current: 1}", false), count: 4, terms: 4)

@@ -340,7 +340,8 @@ private struct SessionDetailView: View {
                     }
                 }
             }
-            .onChange(of: places.count, initial: true) { find.update(count: places.count) }
+            // Every change of what is painted, even to the same number (FindState.counting).
+            .onChange(of: [String(places.count), find.activeFind] + terms, initial: true) { find.update(count: places.count) }
             .onChange(of: find.reveal) { if let current { proxy.scrollTo(current.row, anchor: .center) } }
         }
     }
