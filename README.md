@@ -29,17 +29,17 @@ v2는 CommandCenter 1.x(Tauri + xterm.js)를 **Swift + [libghostty](https://gith
 ```
 my-project/                  ← 배럭 (aib init)
 ├── SOUL.md                  🖋️ 에이전트 정체성: 이름·전문성·성격·원칙 (사용자가 정의)
-├── RULES.md                 ♻️ 행동 규칙: 세션에서 배운 것이 쌓임 (Must Always / Must Never / Learned)
+├── RULES.md                 ♻️ 행동 규칙: 세션에서 배운 것이 쌓이고, 상한을 넘으면 오래된 것부터 은퇴 (Must Always / Must Never / Learned)
 ├── GROWTH.md                🖋️ 성장 트리거: 무엇을 발견하면 어디에 기록할지
 ├── agent.yaml               🔒 배럭 메타데이터 (aib 관리)
-├── sessions/                📝 세션 실록: 세션마다 Task·Log·Decisions·Blockers, 종료 시 봉인
+├── sessions/                📝 세션 실록: 세션마다 Task·Done·Check·Log·Decisions·Blockers, 종료 시 봉인
 │   └── .live/               🟢 지금 상태: 작업 중 / 입력 대기 / 완료 (Claude hook, Codex는 켠 경우 hook이 기록)
 ├── wiki/                    📚 장기 지식: Index.md만 읽고 필요한 토픽만 골라 로딩
 ├── skills/<slug>/SKILL.md   🧪 배럭의 능력 (Anthropic Agent Skills 호환)
 └── resources/council/       🗳️ 여러 LLM이 토론한 의사록
 ```
 
-세션이 시작되면 hook이 세션 파일을 만들고, 에이전트는 작업하면서 Log와 결정을 남기고, 새로 알게 된 것을 Wiki와 RULES로 옮깁니다. 다음 세션은 **다른 CLI라도** 그 기록을 읽고 이어 갑니다. 자세한 개념은 [AI Barracks](https://github.com/ai-barracks/ai-barracks) 저장소에 있습니다.
+세션이 시작되면 hook이 세션 파일을 만들고, 에이전트는 끝의 정의(Done)와 확인 방법(Check)을 적은 뒤 작업하면서 Log와 결정을 남기고, 새로 알게 된 것을 Wiki와 RULES로 옮기고, 끝낼 때 확인 결과를 적습니다. 다음 세션은 **다른 CLI라도** 그 기록을 읽고 이어 갑니다. 자세한 개념은 [AI Barracks](https://github.com/ai-barracks/ai-barracks) 저장소에 있습니다.
 
 ### CLI는 엔진, CommandCenter는 조종석
 
@@ -203,7 +203,7 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
 **요구 사항**
 
 - Apple Silicon Mac, macOS 14 이상
-- [`aib`](https://github.com/ai-barracks/ai-barracks) CLI 1.6.0 이상(**1.7.0 권장** — History › Continue 인계 시트는 1.7.0부터, 앱이 터미널과 같은 claude·codex를 찾고 없으면 설치를 묻는 것, Codex hook 전역 설치, `aib update`)과 등록된 배럭 하나 이상. 새 맥에서는 `aib doctor`로 aib가 실행할 claude·codex와 hook 상태를 먼저 확인하세요. 새 aib가 나오면 사이드바의 aib 버전 아래에 업데이트 버튼이 나옵니다
+- [`aib`](https://github.com/ai-barracks/ai-barracks) CLI 1.6.0 이상(**1.8.0 권장** — 세션 Done·Check와 RULES 상한은 1.8.0부터, History › Continue 인계 시트는 1.7.0부터, 앱이 터미널과 같은 claude·codex를 찾고 없으면 설치를 묻는 것, Codex hook 전역 설치, `aib update`)과 등록된 배럭 하나 이상. 새 맥에서는 `aib doctor`로 aib가 실행할 claude·codex와 hook 상태를 먼저 확인하세요. 새 aib가 나오면 사이드바의 aib 버전 아래에 업데이트 버튼이 나옵니다
   ```bash
   brew tap ai-barracks/ai-barracks
   brew install ai-barracks/ai-barracks/ai-barracks
@@ -255,6 +255,17 @@ flowchart TB
 - **앱**: SwiftUI + AppKit. 터미널은 libghostty(Ghostty의 터미널 엔진)로 그립니다.
 - **PTY 데몬**: 터미널 프로세스를 소유하고 출력을 버퍼링합니다. 앱은 소켓으로 붙었다 떨어질 뿐이라, 앱이 재시작해도 에이전트는 멈추지 않습니다. 열린 터미널이 없으면 5분 뒤 스스로 꺼집니다.
 - **배럭 파일이 기준**: 앱은 자체 DB 없이 배럭 파일을 읽고, 바뀌면 다시 읽습니다. 상태를 바꾸는 작업은 `aib`에 맡깁니다.
+
+---
+
+## 🎯 확인한 것만 냅니다
+
+에이전트와 함께 만들면 기능은 빨리 늘어납니다. 그래서 CommandCenter는 **얼마나 만들었나보다 무엇을 확인했나**를 출시 기준으로 둡니다. [Addy Osmani의 에세이](https://x.com/addyosmani/article/2128026328871952420)를 aib에 반영한 [설계 노트](https://github.com/ai-barracks/ai-barracks#설계-노트-osmani-에세이를-읽고-우리-식으로-바꾼-것)와 같은 생각입니다.
+
+- **기능마다 검사 ID**: 화면·기능마다 자체 검사(`--selftest`, 예: Continue 기록은 HO-05)가 있고, 출시 빌드는 unit·agents·integration·입력·선택 검사를 모두 통과해야 냅니다. 버그는 먼저 실패하는 테스트를 넣고 고칩니다.
+- **커밋마다 다른 모델의 리뷰**: 비자명한 커밋은 Codex가 리뷰하고, 릴리스 노트에 "리뷰된 커밋 N/M"과 생략 사유를 적습니다.
+- **실험은 판정일과 함께**: 쓰일지 모르는 기능은 [실험 등록부](docs/EXPERIMENTS.md)에 유지 기준과 판정일을 먼저 적고, 기본값은 제거입니다(연장은 한 번만). 지금은 Continue 인계 시트(E1), 세션 Done·Check(E2, aib 1.8.0), IMPOSSIBLE.md(E3)가 올라 있습니다.
+- **자동화가 판정할 수 없는 것은 사람 검사로**: 한글 입력기 조합처럼 합성 입력으로 재현할 수 없는 항목은 [사람 검사 목록](docs/DEVELOPMENT.md#사람-검사-5분-자동화로-판정할-수-없는-항목)에 남겨 둡니다.
 
 ---
 
