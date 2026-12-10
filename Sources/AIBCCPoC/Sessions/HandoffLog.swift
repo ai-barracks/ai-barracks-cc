@@ -9,6 +9,18 @@ import Foundation
 enum HandoffLog {
     enum Choice: String, Sendable { case handoff, legacy, cancel }
 
+    typealias Writer = (Int32, UnsafeRawPointer, Int) -> Int
+
+    /// Self-test seams: points between the lock steps (to play aib reclaiming the
+    /// lock) and the write used for the log line (to inject short writes).
+    struct Hooks {
+        var afterMkdir: (() -> Void)?
+        var afterOpenLock: (() -> Void)?
+        var beforeUnlock: (() -> Void)?
+        var write: Writer
+        static var standard: Hooks { Hooks(afterMkdir: nil, afterOpenLock: nil, beforeUnlock: nil, write: { Darwin.write($0, $1, $2) }) }
+    }
+
     private struct Entry: Encodable {
         let ts: String
         let event = "continue"
@@ -43,7 +55,7 @@ enum HandoffLog {
     /// a folder swapped for a symlink after a check cannot redirect the write;
     /// `O_NONBLOCK` + `fstat` refuse a FIFO or device in place of the log.
     @discardableResult
-    static func append(_ line: String, barrack: String) -> Bool {
+    static func append(_ line: String, barrack: String, hooks: Hooks = .standard) -> Bool {
         guard !line.isEmpty else { return false }
         let root = open(barrack, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard root >= 0 else { return false }
@@ -52,9 +64,9 @@ enum HandoffLog {
         defer { close(sessions) }
         guard let folder = openDirectory(AppConstants.Handoff.logFolder, in: sessions) else { return false }
         defer { close(folder) }
-        guard lock(in: folder) else { return false }
-        defer { unlock(in: folder) }
-        return appendText(line + "\n", to: AppConstants.Handoff.logFile, in: folder)
+        guard let held = lock(in: folder, hooks: hooks) else { return false }
+        defer { hooks.beforeUnlock?(); unlock(held, in: folder) }
+        return appendLog(line + "\n", in: folder, write: hooks.write)
     }
 
     private static func openDirectory(_ name: String, in parent: Int32) -> Int32? {
@@ -62,57 +74,88 @@ enum HandoffLog {
         return fd >= 0 ? fd : nil
     }
 
-    /// One `write` of the whole text to a regular file (created if missing).
-    private static func appendText(_ text: String, to name: String, in folder: Int32) -> Bool {
-        let fd = openat(folder, name, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, AppConstants.Handoff.logMode)
+    /// The whole text to a regular log file (created if missing). A short or failed
+    /// write is cut back to the old size, so aib's next line never lands on half of ours.
+    private static func appendLog(_ text: String, in folder: Int32, write: Writer) -> Bool {
+        let fd = openat(folder, AppConstants.Handoff.logFile, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC,
+                        AppConstants.Handoff.logMode)
         guard fd >= 0 else { return false }
         defer { close(fd) }
         var info = stat()
         guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return false }
-        let bytes = Array(text.utf8)
-        return bytes.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) } == bytes.count
-    }
-
-    /// aib's lock (`scripts/handoff.sh`): `mkdir .lock`, then our pid in it, so
-    /// aib can reclaim it if the app dies. A lock held by someone else is waited
-    /// on briefly, then the line is dropped (never taken over from here).
-    /// A lock without our pid would look abandoned to aib after a minute (it would
-    /// reclaim it and take its own), so a failed pid write gives the lock back.
-    private static func lock(in folder: Int32) -> Bool {
-        for _ in 0..<AppConstants.Handoff.lockAttempts {
-            if mkdirat(folder, AppConstants.Handoff.lockFolder, AppConstants.Handoff.lockMode) == 0 {
-                guard let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else {
-                    unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
-                    return false
-                }
-                defer { close(lock) }
-                if appendText("\(getpid())\n", to: AppConstants.Handoff.lockPidFile, in: lock) { return true }
-                unlinkat(lock, AppConstants.Handoff.lockPidFile, 0)
-                unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
-                return false
-            }
-            guard errno == EEXIST else { return false }
-            usleep(AppConstants.Handoff.lockWaitMicroseconds)
-        }
+        if writeAll(fd, Array(text.utf8), write: write) { return true }
+        _ = ftruncate(fd, info.st_size)
         return false
     }
 
-    /// Only the owner unlocks (as aib does): a lock whose pid is not ours is left.
-    private static func unlock(in folder: Int32) {
-        guard let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else { return }
-        defer { close(lock) }
-        guard ownerPid(in: lock) == getpid() else { return }
-        unlinkat(lock, AppConstants.Handoff.lockPidFile, 0)
-        unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
+    /// Writes every byte, retrying EINTR and continuing after a short write.
+    private static func writeAll(_ fd: Int32, _ bytes: [UInt8], write: Writer) -> Bool {
+        var offset = 0
+        while offset < bytes.count {
+            let count = bytes.withUnsafeBytes { write(fd, $0.baseAddress! + offset, $0.count - offset) }
+            if count > 0 { offset += count; continue }
+            if count < 0 && errno == EINTR { continue }
+            return false
+        }
+        return true
     }
 
-    private static func ownerPid(in lock: Int32) -> pid_t? {
-        let fd = openat(lock, AppConstants.Handoff.lockPidFile, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard fd >= 0 else { return nil }
-        defer { close(fd) }
-        var buffer = [UInt8](repeating: 0, count: AppConstants.Handoff.lockPidMaxBytes)
-        let count = read(fd, &buffer, buffer.count)
-        guard count > 0 else { return nil }
-        return pid_t(String(decoding: buffer[0..<count], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    /// The lock folder we made, held open from taking it until giving it back.
+    private struct Held { let fd: Int32; let device: dev_t; let inode: ino_t }
+
+    /// aib's lock (`scripts/handoff.sh`): `mkdir .lock`, then our pid in it, so aib
+    /// can reclaim it if the app dies. A lock held by someone else is waited on
+    /// briefly, then the line is dropped (never taken over from here).
+    private static func lock(in folder: Int32, hooks: Hooks) -> Held? {
+        for _ in 0..<AppConstants.Handoff.lockAttempts {
+            if mkdirat(folder, AppConstants.Handoff.lockFolder, AppConstants.Handoff.lockMode) == 0 {
+                hooks.afterMkdir?()
+                return claim(in: folder, hooks: hooks)
+            }
+            guard errno == EEXIST else { return nil }
+            usleep(AppConstants.Handoff.lockWaitMicroseconds)
+        }
+        return nil
+    }
+
+    /// The folder we made is ours once our pid is in it (created with O_EXCL, so an
+    /// aib pid already there is never appended to) and `.lock` still names that same
+    /// folder. If aib reclaimed it in between, its lock is left exactly as it is.
+    private static func claim(in folder: Int32, hooks: Hooks) -> Held? {
+        guard let fd = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { close(fd); return nil }
+        let held = Held(fd: fd, device: info.st_dev, inode: info.st_ino)
+        hooks.afterOpenLock?()
+        let pid = openat(fd, AppConstants.Handoff.lockPidFile, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, AppConstants.Handoff.logMode)
+        guard pid >= 0 else {
+            if errno != EEXIST, isCurrent(held, in: folder) { unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR) }
+            close(fd)
+            return nil
+        }
+        let wrote = writeAll(pid, Array("\(getpid())\n".utf8), write: { Darwin.write($0, $1, $2) })
+        close(pid)
+        if wrote && isCurrent(held, in: folder) { return held }
+        unlinkat(fd, AppConstants.Handoff.lockPidFile, 0)
+        if isCurrent(held, in: folder) { unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR) }
+        close(fd)
+        return nil
+    }
+
+    /// Whether `.lock` still names the folder we hold (an open folder's inode is
+    /// never reused, so a reclaimed and remade lock never matches).
+    private static func isCurrent(_ held: Held, in folder: Int32) -> Bool {
+        var info = stat()
+        return fstatat(folder, AppConstants.Handoff.lockFolder, &info, AT_SYMLINK_NOFOLLOW) == 0
+            && info.st_dev == held.device && info.st_ino == held.inode
+    }
+
+    /// Gives back only the folder we hold, without opening or reading anything again
+    /// (so running out of descriptors or an unreadable pid cannot leave it behind).
+    private static func unlock(_ held: Held, in folder: Int32) {
+        defer { close(held.fd) }
+        guard isCurrent(held, in: folder) else { return }
+        unlinkat(held.fd, AppConstants.Handoff.lockPidFile, 0)
+        unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
     }
 }
