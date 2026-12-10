@@ -311,6 +311,7 @@ enum AppConstants {
         static let lockMode: mode_t = 0o700
         static let lockAttempts = 20
         static let lockWaitMicroseconds: useconds_t = 50_000
+        static let lockPidMaxBytes = 32
     }
 
     enum Activation {

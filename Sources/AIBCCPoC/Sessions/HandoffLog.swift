@@ -76,14 +76,20 @@ enum HandoffLog {
     /// aib's lock (`scripts/handoff.sh`): `mkdir .lock`, then our pid in it, so
     /// aib can reclaim it if the app dies. A lock held by someone else is waited
     /// on briefly, then the line is dropped (never taken over from here).
+    /// A lock without our pid would look abandoned to aib after a minute (it would
+    /// reclaim it and take its own), so a failed pid write gives the lock back.
     private static func lock(in folder: Int32) -> Bool {
         for _ in 0..<AppConstants.Handoff.lockAttempts {
             if mkdirat(folder, AppConstants.Handoff.lockFolder, AppConstants.Handoff.lockMode) == 0 {
-                if let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) {
-                    _ = appendText("\(getpid())\n", to: AppConstants.Handoff.lockPidFile, in: lock)
-                    close(lock)
+                guard let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else {
+                    unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
+                    return false
                 }
-                return true
+                defer { close(lock) }
+                if appendText("\(getpid())\n", to: AppConstants.Handoff.lockPidFile, in: lock) { return true }
+                unlinkat(lock, AppConstants.Handoff.lockPidFile, 0)
+                unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
+                return false
             }
             guard errno == EEXIST else { return false }
             usleep(AppConstants.Handoff.lockWaitMicroseconds)
@@ -91,10 +97,22 @@ enum HandoffLog {
         return false
     }
 
+    /// Only the owner unlocks (as aib does): a lock whose pid is not ours is left.
     private static func unlock(in folder: Int32) {
         guard let lock = openDirectory(AppConstants.Handoff.lockFolder, in: folder) else { return }
+        defer { close(lock) }
+        guard ownerPid(in: lock) == getpid() else { return }
         unlinkat(lock, AppConstants.Handoff.lockPidFile, 0)
-        close(lock)
         unlinkat(folder, AppConstants.Handoff.lockFolder, AT_REMOVEDIR)
+    }
+
+    private static func ownerPid(in lock: Int32) -> pid_t? {
+        let fd = openat(lock, AppConstants.Handoff.lockPidFile, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var buffer = [UInt8](repeating: 0, count: AppConstants.Handoff.lockPidMaxBytes)
+        let count = read(fd, &buffer, buffer.count)
+        guard count > 0 else { return nil }
+        return pid_t(String(decoding: buffer[0..<count], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
