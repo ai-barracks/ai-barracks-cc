@@ -23,8 +23,20 @@ enum WorkingStyleTests {
         let noisy = "\u{1B}[0;33m[WARN]\u{1B}[0m aib 1.9.1 is available\n" + initPreview + "\n"
         if let p = AibJSON.parse(noisy, as: AibPreview.self) {
             if p.agent.approval != .all || p.soul.purpose != "데이터 파이프라인 운영" || p.soul.doneCriteria.count != 1
-                || !p.claudeSettingsChanged || p.changes.count != 3 || p.barrackExists { failures.append("init preview values") }
+                || !p.claudeSettingsChanged || p.changes.count != 3 || p.barrackExists || p.git != nil { failures.append("init preview values") }
         } else { failures.append("init preview decode") }
+        // aib 1.13: what init does about git (issue #1); a sync preview has "git": null.
+        let gitPreview = { (git: String) in String(initPreview.dropLast()) + #","git":"# + git + "}" }
+        let existing = AibJSON.parse(gitPreview(#"{"state":"existing","toplevel":"/repo","message":null}"#), as: AibPreview.self)?.git
+        if existing?.toplevel != "/repo" || existing?.summary.text.contains("/repo") != true || existing?.summary.warning != false {
+            failures.append("git existing \(String(describing: existing))")
+        }
+        let unknown = AibJSON.parse(gitPreview(#"{"state":"unknown","toplevel":null,"message":"fatal: detected dubious ownership"}"#),
+                                    as: AibPreview.self)?.git
+        if unknown?.summary.warning != true || unknown?.summary.text.contains("dubious") != true { failures.append("git unknown") }
+        if AibJSON.parse(String(syncPreview.dropLast()) + #","git":null}"#, as: AibPreview.self).map({ $0.git == nil }) != true {
+            failures.append("sync git null")
+        }
         if let s = AibJSON.parse(syncPreview, as: AibPreview.self) {
             if s.changes.map(\.path) != ["CLAUDE.md", "docs/growth-protocol.md"] || !s.growthPolicy.updateAvailable || s.soul.purpose != nil {
                 failures.append("sync preview values")
@@ -50,6 +62,9 @@ enum WorkingStyleTests {
         if options.arguments != ["--purpose", "p", "--done", "a", "--done", "b", "--approval", "all", "--claude-memory", "off"] {
             failures.append("arguments \(options.arguments)")
         }
+        if InitOptions(git: false).arguments.last != "--no-git" || InitOptions().arguments.contains("--no-git") {
+            failures.append("--no-git")
+        }
         let command = AibSetup.initCommand(path: "/x y/it's", options: InitOptions(), dryRun: true)
         if command != "AIB_NO_UPDATE_CHECK=1 AIB_NO_PROMPT=1 aib 'init' '/x y/it'\\''s' '--approval' 'risky' '--claude-memory' 'keep' '--dry-run' '--json'" {
             failures.append("init command \(command)")
@@ -59,7 +74,7 @@ enum WorkingStyleTests {
         }
         let old = BarrackAdmin.Failure(output: "\u{1B}[0;31m[ERR]\u{1B}[0m Unknown option: --purpose", status: 1)
         if !old.isOldAib || BarrackAdmin.Failure(output: "Not a folder: /x", status: 1).message != "Not a folder: /x" { failures.append("failure text") }
-        return .make("BS-01a", "배럭 설정(aib 1.9.0 JSON): init·sync 미리보기, barracks add, defaults, doctor(1.10 recall 포함) 해석 · init 옵션 → 플래그 · 옛 aib 판별",
+        return .make("BS-01a", "배럭 설정(aib 1.9.0 JSON): init·sync 미리보기(1.13 git 포함), barracks add, defaults, doctor(1.10 recall 포함) 해석 · init 옵션 → 플래그(--no-git) · 옛 aib 판별",
                      status: failures.isEmpty ? .pass : .fail, cause: .app,
                      evidence: ["failures": failures.joined(separator: " | ")], startedAt: start)
     }

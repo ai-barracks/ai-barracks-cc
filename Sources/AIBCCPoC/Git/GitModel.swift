@@ -96,8 +96,13 @@ struct GitRepository {
         var remote = ""
         var state = GitState()
         var log: [LogEntry] = []
+        /// What git said when the barrack is not in a repository (asked in English).
+        var problem = ""
 
         var isSubPath: Bool { !prefix.isEmpty }
+        /// Issue #1: git says the folder is in no repository, so the Git screen
+        /// offers to make it one. Not for a refusal such as "dubious ownership".
+        var canInitialize: Bool { !isRepo && GitRepository.notARepository(problem) }
     }
 
     struct LogEntry: Equatable, Identifiable {
@@ -123,15 +128,22 @@ struct GitRepository {
         return kept.merging(["GIT_TERMINAL_PROMPT": "0"]) { $1 }.merging(extra) { $1 }
     }
 
-    func run(_ arguments: [String]) async -> Outcome {
+    /// `english`: git's messages untranslated (LC_ALL=C), for the answers
+    /// the app reads rather than shows.
+    func run(_ arguments: [String], english: Bool = false) async -> Outcome {
+        var complete = Self.environment(extra: environment)
+        if english { complete["LC_ALL"] = "C" }
         let result = await ProcessOutput.runWithStatus(URL(fileURLWithPath: "/usr/bin/git"), ["-C", directory] + arguments,
-                                                       in: directory, completeEnvironment: Self.environment(extra: environment))
+                                                       in: directory, completeEnvironment: complete)
         return Outcome(ok: result.status == 0, output: result.output.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// git's answer, read in English, for a folder that is in no repository.
+    static func notARepository(_ message: String) -> Bool { message.contains("not a git repository") }
+
     func info(logCount: Int = 30) async -> Info {
         let prefix = await run(["rev-parse", "--show-prefix"])
-        guard prefix.ok else { return Info() }
+        guard prefix.ok else { return Info(problem: await run(["rev-parse", "--show-toplevel"], english: true).output) }
         var info = Info(isRepo: true, prefix: prefix.output)
         info.root = await run(["rev-parse", "--show-toplevel"]).output
         let remote = await run(["remote", "get-url", "origin"])
@@ -156,6 +168,19 @@ struct GitRepository {
         let add = await run(["add", "-A", "--", "."])
         guard add.ok else { return add }
         return await run(["commit", "-m", message, "--", "."])
+    }
+
+    /// Issue #1 "Git 초기화가 안된 Barrack": `git init` in the barrack folder,
+    /// no commit — only when git, asked in English, says the folder is in no
+    /// repository: never a repository nested in another, never over a refusal
+    /// such as "dubious ownership". `aib init` does the same for a new barrack
+    /// (aib 1.13); this is for one made before or with `--no-git`.
+    func initialize() async -> Outcome {
+        let probe = await run(["rev-parse", "--show-toplevel"], english: true)
+        if probe.ok { return Outcome(ok: false, output: "이미 저장소 안입니다: \(probe.output)") }
+        guard Self.notARepository(probe.output) else { return Outcome(ok: false, output: probe.output) }
+        let made = await run(["init", "-q"])
+        return made.ok ? Outcome(ok: true, output: "Git 저장소를 만들었습니다 — 아직 커밋은 없습니다") : made
     }
 
     /// `git push`, setting the upstream when the branch has none.

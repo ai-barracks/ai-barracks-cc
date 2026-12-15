@@ -11,7 +11,55 @@ struct GitSuite {
     ]
 
     func run() async -> [TestResult] {
-        [parsing(), await monorepo(), loadingPhase()]
+        [parsing(), await monorepo(), loadingPhase(), await initialize()]
+    }
+
+    /// GT-03a (issue #1 "Git 초기화가 안된 Barrack"): the Git screen makes a
+    /// barrack that is in no repository one — no commit — and offers it only
+    /// when git says so in English: never a repository nested in another,
+    /// never over a refusal, and a Korean git does not hide the answer.
+    private func initialize() async -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-gitinit-\(UUID().uuidString)")
+        let barrack = root.appendingPathComponent("barrack")
+        let inner = barrack.appendingPathComponent("inner")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try? FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
+        var korean = environment
+        korean["LANG"] = "ko_KR.UTF-8"
+        korean["LC_ALL"] = "ko_KR.UTF-8"
+        let repo = GitRepository(directory: barrack.path, environment: korean)
+        let before = await repo.info()
+        if before.isRepo {
+            return check("GT-03a", "Git 저장소 만들기", ["temp folder is already in a repository: \(before.root)"], start)
+        }
+        if !before.canInitialize { failures.append("not offered: \(before.problem.prefix(80))") }
+        let made = await repo.initialize()
+        if !made.ok { failures.append("init: \(made.output.prefix(80))") }
+        let after = await repo.info()
+        if !after.isRepo || after.isSubPath { failures.append("after: repo \(after.isRepo), prefix '\(after.prefix)'") }
+        if URL(fileURLWithPath: after.root).resolvingSymlinksInPath().path != barrack.resolvingSymlinksInPath().path {
+            failures.append("root \(after.root)")
+        }
+        if await repo.run(["rev-parse", "--verify", "-q", "HEAD"]).ok { failures.append("a commit was made") }
+        if after.canInitialize { failures.append("offered inside a repository") }
+        if await repo.initialize().ok { failures.append("second init accepted") }
+        let nested = await GitRepository(directory: inner.path, environment: environment).initialize()
+        if nested.ok || FileManager.default.fileExists(atPath: inner.appendingPathComponent(".git").path) {
+            failures.append("nested repository")
+        }
+        let answers: [(String, Bool)] = [
+            ("fatal: not a git repository (or any of the parent directories): .git", true),
+            ("fatal: detected dubious ownership in repository at '/x'", false),
+            ("fatal: 깃 저장소가 아닙니다 (또는 상위 디렉터리 중 하나도): .git", false),
+            ("", false),
+        ]
+        for (answer, want) in answers where GitRepository.notARepository(answer) != want {
+            failures.append("'\(answer.prefix(30))' read as \(want ? "a refusal" : "no repository")")
+        }
+        return check("GT-03a", "Git 저장소가 아닌 배럭: 저장소 만들기(커밋 없음), 다시·다른 저장소 안에서는 안 만듦, 한국어 git에서도 판정",
+                     failures, start)
     }
 
     /// GT-02a (2026-12-03: every time Git opened it said "Git 저장소가

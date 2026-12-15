@@ -35,6 +35,12 @@ struct AibPreviewView: View {
                 Label(".claude/settings.json — Claude의 승인 방식·자동 메모리 설정이 이 배럭에 들어갑니다", systemImage: "gearshape")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
             }
+            if let git = preview.git {
+                let line = git.summary
+                Label(line.text, systemImage: "arrow.triangle.branch")
+                    .font(Tokens.Font.meta).foregroundStyle(line.warning ? Tokens.orange : Tokens.textSecondary)
+                    .textSelection(.enabled)
+            }
             if preview.growthPolicy.updateAvailable && preview.growthPolicy.after == "legacy" {
                 Label("GROWTH.md의 교정 정책이 옛 문구입니다 — '교정 정책 업데이트'를 고르면 바꿉니다(선택)", systemImage: "arrow.triangle.2.circlepath")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.orange)

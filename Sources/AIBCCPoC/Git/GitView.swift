@@ -13,6 +13,7 @@ struct GitView: View {
     @State private var busy = false
     @State private var result: GitRepository.Outcome?
     @State private var confirmPush = false
+    @State private var confirmInit = false
     /// The barrack `info` was loaded for; nil until the first load lands.
     @State private var shownFor: String?
 
@@ -36,18 +37,43 @@ struct GitView: View {
             case .repository:
                 content
             case .notRepository:
-                ContentUnavailableView("Git 저장소가 아닙니다", systemImage: "arrow.triangle.branch",
-                                       description: Text("이 배럭은 git으로 관리되지 않습니다."))
+                notRepository
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Tokens.work)
-        .task(id: barrack.id) { await reload() }
+        .task(id: barrack.id) { result = nil; await reload() }
         .onChange(of: changes) { if !busy { Task { await reload() } } }
         .confirmationDialog(pushTitle, isPresented: $confirmPush) {
             Button("Push") { perform { await repository.push(info.state) } }
         } message: {
             Text(info.isSubPath ? "push는 저장소 전체 브랜치를 올립니다(이 배럭 밖의 커밋 포함)." : "현재 브랜치를 원격에 올립니다.")
+        }
+    }
+
+    /// Issue #1: a barrack outside any repository can be made one here
+    /// (`git init`, no commit). A folder git refuses to read shows why.
+    private var notRepository: some View {
+        ContentUnavailableView {
+            Label("Git 저장소가 아닙니다", systemImage: "arrow.triangle.branch")
+        } description: {
+            if info.canInitialize {
+                Text("이 배럭은 git으로 관리되지 않습니다. 저장소로 만들면 변경·커밋·push를 여기서 합니다.")
+            } else {
+                Text("git이 이 폴더를 읽지 못했습니다: \(info.problem.isEmpty ? "git을 실행하지 못했습니다" : info.problem)")
+            }
+        } actions: {
+            if info.canInitialize {
+                Button(busy ? "만드는 중…" : "Git 저장소 만들기") { confirmInit = true }.disabled(busy)
+            }
+            if let result, !result.ok {
+                Text(result.output).font(Tokens.Font.meta).foregroundStyle(Tokens.red).textSelection(.enabled)
+            }
+        }
+        .confirmationDialog("이 배럭을 Git 저장소로 만들까요?", isPresented: $confirmInit) {
+            Button("git init") { perform { await repository.initialize() } }
+        } message: {
+            Text("\(barrack.path)에서 git init을 실행합니다. 커밋은 만들지 않습니다 — 첫 커밋은 이 화면에서 합니다.")
         }
     }
 

@@ -28,6 +28,8 @@ struct AddBarrackSheet: View {
     @State private var syncPreview: AibPreview?
     @State private var syncGrowth = false
     @State private var synced: BarrackAdmin.Outcome?
+    /// aib's preview has `git` (1.13+): it takes `--no-git`.
+    @State private var aibHasGit = false
 
     private var trimmed: String { path.trimmingCharacters(in: .whitespaces) }
     private var expanded: String { (trimmed as NSString).expandingTildeInPath }
@@ -116,6 +118,11 @@ struct AddBarrackSheet: View {
                     Text("이 배럭에서 끄기").tag("off")
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            }
+            if aibHasGit {
+                field("Git", hint: "어느 저장소에도 속하지 않은 폴더면 git init을 합니다(커밋 없음). 저장소 안의 폴더면 그 저장소를 그대로 씁니다") {
+                    Toggle("Git 저장소로 시작", isOn: $options.git).toggleStyle(.checkbox)
+                }
             }
             Text("같은 취지의 교정이 두 세션에서 나오면 규칙 후보로 올라옵니다 — Rules 화면에서 채택하거나 기각합니다.")
                 .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
@@ -253,7 +260,9 @@ struct AddBarrackSheet: View {
         let outcome = await AibSetup.preview(path: target, options: currentOptions)
         guard target == expanded else { return }  // the folder changed meanwhile
         switch outcome {
-        case let .success(next): preview = next; error = nil
+        case let .success(next):
+            preview = next; error = nil
+            if next.git != nil { aibHasGit = true }
         case let .failure(failure): error = "미리보기 실패: \(failure.message)"
         }
     }
