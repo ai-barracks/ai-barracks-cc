@@ -10,7 +10,7 @@ enum TemplateAuditTests {
 
     static let sample = ###"{"schema":1,"target":"/t/pipeline","name":"pipeline","aib_version":{"barrack":"1.9.0","current":"1.13.0"},"summary":{"total":10,"ok":4,"todo":6,"info":1},"items":[{"id":"template","title":"템플릿 반영","state":"legacy","since":null,"new":false,"why":"프로토콜 블록·빠진 섹션과 키·문서·기본 스킬을 지금 aib에 맞춘다","detail":{"files":[{"action":"update","path":"agent.yaml"}]},"fix":{"kind":"sync","field":null,"command":"aib sync","agent":false}},{"id":"purpose","title":"SOUL 목적","state":"empty","since":"1.9.0","new":false,"why":"에이전트가 시작 때 읽고 요청을 해석하는 기준","detail":{"value":null},"fix":{"kind":"input","field":"soul.purpose","command":null,"agent":true}},{"id":"done_criteria","title":"SOUL 완료 기준","state":"empty","since":"1.9.0","new":false,"why":"세션의 Done을 정하는 기준 — 템플릿 기본 두 줄은 어느 배럭에나 같은 말","detail":{"count":2,"default":true},"fix":{"kind":"input","field":"soul.done_criteria","command":null,"agent":true}},{"id":"check_command","title":"확인 명령","state":"missing","since":"1.13.0","new":true,"why":"Check에 명령을 실제로 돌린 결과를 적게 한다","detail":{"value":"","candidates":[{"command":"npm test","source":"package.json"}]},"fix":{"kind":"input","field":"agent.check","command":null,"agent":true}},{"id":"growth_policy","title":"교정 정책 (GROWTH.md)","state":"ok","since":"1.9.0","new":false,"why":"교정을 바로 규칙으로 쓰지 않고, 두 세션에서 받은 것만 규칙 후보로 올린다","detail":{"policy":"corrections"},"fix":{"kind":"none","field":null,"command":null,"agent":false}},{"id":"skills","title":"기본 스킬","state":"ok","since":"1.11.0","new":true,"why":"고친 기본 스킬은 aib 업데이트가 덮어쓰지 않는다","detail":{"modified":[]},"fix":{"kind":"none","field":null,"command":null,"agent":false}},{"id":"rules_condition","title":"규칙의 적용 조건","state":"legacy","since":"1.12.0","new":true,"why":"언제 따르는지 없는 규칙은 서로 부딪힐 때 판단할 근거가 없다","detail":{"count":1,"lines":[16],"total":1},"fix":{"kind":"agent","field":null,"command":null,"agent":true}},{"id":"rules_size","title":"RULES 크기","state":"ok","since":"1.8.0","new":false,"why":"RULES.md는 매 세션 시작에 전부 읽는다","detail":{"bytes":785,"max":32768,"oldest":[{"line":16,"date":"2026-01-02","from":"written","bytes":48}]},"fix":{"kind":"none","field":null,"command":null,"agent":false}},{"id":"aliases","title":"같은 말 묶음 (wiki/Aliases.md)","state":"ok","since":"1.7.0","new":false,"why":"handoff·rules check·recall이 바꿔 말한 표현도 찾게 한다","detail":{"topics":0,"groups":0},"fix":{"kind":"none","field":null,"command":null,"agent":false}},{"id":"git","title":"Git 저장소","state":"off","since":"1.13.0","new":true,"why":"세션 기록과 규칙 변경이 이력으로 남는다","detail":{"state":"none","toplevel":null,"message":null},"fix":{"kind":"command","field":null,"command":"git -C '/t/pipeline' init","agent":false}},{"id":"done_check","title":"최근 세션의 Done·Check","state":"info","since":"1.8.0","new":false,"why":"작업 방식이 실제로 쓰이는지 — 최근 끝난 세션 10개까지","detail":{"sessions":0,"done":0,"check":0},"fix":{"kind":"none","field":null,"command":null,"agent":false}}],"request":"이 배럭의 템플릿 점검(`aib barracks audit`)에서 사람이 정해야 할 빈 곳이 나왔습니다. 항목마다 이 폴더의 파일을 읽고 안을 만들어 보여 주세요. 파일은 아직 고치지 말고, 제가 고른 안만 반영하세요.\n1. SOUL.md `## Purpose`가 비어 있습니다 — 이 배럭이 무엇을 위해 있는지 한 줄 안 두 개. README·문서·코드에서 찾은 근거를 함께 적어 주세요.\n2. SOUL.md `## Done Criteria`가 템플릿 기본 그대로입니다 — 이 배럭의 작업이 끝났다고 할 기준 2–4개. 확인할 수 있게 구체적으로(숫자·명령·화면).\n3. agent.yaml `check:`(확인 명령)가 없습니다 — 이 배럭의 작업이 맞는지 보는 명령 하나. 폴더에서 찾은 후보: npm test (package.json). 돌려 볼 수 있으면 걸린 시간과 결과도 알려 주세요.\n4. RULES.md에 언제 따르는지가 안 보이는 규칙이 1개 있습니다 (RULES.md:16) — 규칙마다 \"…할 때\"처럼 조건을 붙인 문장 안. 조건을 붙일 수 없는 규칙은 그대로 두자고 적어 주세요."}"###
 
-    /// AU-01a: the audit decodes; open items come newest-feature first and go
+    /// TA-01a: the audit decodes; open items come newest-feature first and go
     /// to the screen that fixes them; the 정비 queue gets one item; an old aib
     /// is told apart from a failure.
     static func audit() -> TestResult {
@@ -18,7 +18,7 @@ enum TemplateAuditTests {
         var failures: [String] = []
         let noisy = "\u{1B}[0;33m[WARN]\u{1B}[0m aib 1.13.1 is available\n" + sample + "\n"
         guard case let .success(a) = BarrackAuditClient.classify(output: noisy, status: 0) else {
-            return .make("AU-01a", "템플릿 점검 해석", status: .fail, cause: .app, evidence: ["failures": "decode"], startedAt: start)
+            return .make("TA-01a", "템플릿 점검 해석", status: .fail, cause: .app, evidence: ["failures": "decode"], startedAt: start)
         }
         if a.aibVersion != BarrackAudit.Version(barrack: "1.9.0", current: "1.13.0") || a.summary != BarrackAudit.Summary(total: 10, ok: 4, todo: 6, info: 1)
             || a.headline != "템플릿 활용 4/10" || a.items.count != 11 { failures.append("header \(a.summary) \(a.items.count)") }
@@ -67,12 +67,12 @@ enum TemplateAuditTests {
             failures.append("pane commands")
         }
         if BarrackAuditRoute.none.buttonTitle != nil || BarrackAuditRoute.agentYaml.buttonTitle != "agent.yaml 편집" { failures.append("button titles") }
-        return .make("AU-01a", "템플릿 점검(aib 1.13 JSON): 새 기능 먼저 · 항목별 고치는 화면 · 정비 항목 한 줄씩 · 에이전트 요청 · 옛 aib 판별",
+        return .make("TA-01a", "템플릿 점검(aib 1.13 JSON): 새 기능 먼저 · 항목별 고치는 화면 · 정비 항목 한 줄씩 · 에이전트 요청 · 옛 aib 판별",
                      status: failures.isEmpty ? .pass : .fail, cause: .app,
                      evidence: ["failures": failures.joined(separator: " | ")], startedAt: start)
     }
 
-    /// AU-01b: agent.yaml `check:` in the form (missing key on an old barrack,
+    /// TA-01b: agent.yaml `check:` in the form (missing key on an old barrack,
     /// comment kept), the SOUL Done Criteria hint comment, the new barrack's
     /// `--check` and candidates.
     static func checkField() -> TestResult {
@@ -119,7 +119,7 @@ enum TemplateAuditTests {
         if let p = AibJSON.parse(WorkingStyleTests.initPreview, as: AibPreview.self) {
             if p.agent.check != nil || p.detected != nil { failures.append("1.12 preview has no check") }
         } else { failures.append("1.12 preview decode") }
-        return .make("AU-01b", "확인 명령: agent.yaml check 폼(주석 보존, 옛 배럭은 키 없음) · SOUL 완료 기준 힌트 주석 보존 · 새 배럭 --check·후보",
+        return .make("TA-01b", "확인 명령: agent.yaml check 폼(주석 보존, 옛 배럭은 키 없음) · SOUL 완료 기준 힌트 주석 보존 · 새 배럭 --check·후보",
                      status: failures.isEmpty ? .pass : .fail, cause: .app,
                      evidence: ["failures": failures.joined(separator: " | ")], startedAt: start)
     }

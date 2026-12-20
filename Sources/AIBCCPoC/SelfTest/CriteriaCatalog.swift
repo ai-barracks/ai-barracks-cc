@@ -176,7 +176,7 @@ enum CriteriaCatalog {
         .init(id: "XC-01", title: "교차 확인(aib 1.12 verify): 다른 클라이언트가 기록으로 Done 판정 — 칩·버튼·기록 읽기", blocking: false, requires: ["XC-01a", "XC-01b", "XC-01c"]),
         .init(id: "AM-01", title: "에이전트 모델 표시·Codex 설정 모델 확인(aib 1.12 doctor models)", blocking: false, requires: ["AM-01a", "AM-01b"]),
         .init(id: "RC-02", title: "규칙 후보: 적용 조건 없음 경고(aib 1.12 no_condition)", blocking: false, requires: ["RC-02a"]),
-        .init(id: "AU-01", title: "템플릿 점검(aib 1.13 barracks audit): 빈 곳 → 고치는 화면·정비 항목·에이전트 요청 · 확인 명령(check) 폼·새 배럭 후보", blocking: false, requires: ["AU-01a", "AU-01b"]),
+        .init(id: "TA-01", title: "템플릿 점검(aib 1.13 barracks audit): 빈 곳 → 고치는 화면·정비 항목·에이전트 요청 · 확인 명령(check) 폼·새 배럭 후보", blocking: false, requires: ["TA-01a", "TA-01b"]),
     ]
 
     /// Reproduction suites for observations that never became bugs (run
