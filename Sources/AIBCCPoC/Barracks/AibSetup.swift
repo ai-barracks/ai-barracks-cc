@@ -129,7 +129,18 @@ struct AibPreview: Decodable, Equatable, Sendable {
         let doneCriteria: [String]
         enum CodingKeys: String, CodingKey { case purpose, doneCriteria = "done_criteria" }
     }
-    struct Agent: Decodable, Equatable, Sendable { let description: String; let approval: Approval }
+    struct Agent: Decodable, Equatable, Sendable {
+        let description: String
+        let approval: Approval
+        /// aib 1.13: agent.yaml `check` after the step (nil from older aib).
+        var check: String?
+    }
+    /// aib 1.13: what the folder already has — check command candidates found
+    /// from its files alone (nothing is run).
+    struct Detected: Decodable, Equatable, Sendable {
+        let checkCandidates: [BarrackAudit.Candidate]
+        enum CodingKeys: String, CodingKey { case checkCandidates = "check_candidates" }
+    }
     struct Growth: Decodable, Equatable, Sendable {
         /// corrections (1.9.0 rows) · legacy (the old rows, kept until the user switches) · custom
         let current: String
@@ -182,8 +193,10 @@ struct AibPreview: Decodable, Equatable, Sendable {
     /// nil before aib 1.11.
     let managedSkills: [ManagedSkill]?
     let git: Git?
+    /// nil before aib 1.13.
+    let detected: Detected?
     enum CodingKeys: String, CodingKey {
-        case kind, target, files, summary, soul, agent, git, managedSkills = "managed_skills"
+        case kind, target, files, summary, soul, agent, git, detected, managedSkills = "managed_skills"
         case barrackExists = "barrack_exists", claudeSettingsChanged = "claude_settings_changed"
         case growthPolicy = "growth_policy", promptPreview = "prompt_preview"
     }
@@ -224,6 +237,9 @@ struct InitOptions: Equatable, Sendable {
     /// aib's preview has `git`). true: init makes a folder that is in no
     /// repository one.
     var git = true
+    /// agent.yaml `check` (aib 1.13+; the sheet offers it only when aib's
+    /// preview has `detected`). Empty: no `--check`.
+    var check = ""
 
     var arguments: [String] {
         var out: [String] = []
@@ -231,8 +247,18 @@ struct InitOptions: Equatable, Sendable {
         if !purpose.isEmpty { out += ["--purpose", purpose] }
         for item in done.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !item.isEmpty { out += ["--done", item] }
         out += ["--approval", approval.rawValue, "--claude-memory", claudeMemory == "off" ? "off" : "keep"]
+        let check = StructuredEditingLine.single(check)
+        if !check.isEmpty { out += ["--check", check] }
         if !git { out.append("--no-git") }
         return out
+    }
+}
+
+/// One line, trimmed: what a single-line field may pass to aib.
+enum StructuredEditingLine {
+    static func single(_ text: String) -> String {
+        text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 

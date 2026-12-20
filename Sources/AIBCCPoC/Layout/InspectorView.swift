@@ -35,6 +35,7 @@ struct BarrackInfoPanel: View {
                     LabeledContent("경로") { Text(barrack.path).lineLimit(2).truncationMode(.middle) }
                     if let description = barrack.description { Text(description).foregroundStyle(Tokens.textSecondary) }
                 }
+                BarrackAuditSection(workspace: workspace, barrack: barrack)
                 overviewSections(barrack)
                 Section("세션 (\(workspace.liveness.sessions(of: barrack.id).count))") {
                     ForEach(workspace.liveness.sessions(of: barrack.id)) { session in

@@ -4,7 +4,7 @@ import Foundation
 /// decide. Reading (scan) and doing (`command`, run in a terminal pane with
 /// a dry-run first) stay separate.
 struct MaintenanceItem: Identifiable, Sendable, Equatable {
-    enum Kind: String, Sendable { case seal, clean, gc, wikiLint, skills, versionDrift, protocolFiles, ruleCandidates }
+    enum Kind: String, Sendable { case seal, clean, gc, wikiLint, skills, versionDrift, protocolFiles, ruleCandidates, audit }
 
     let kind: Kind
     let title: String
@@ -15,10 +15,17 @@ struct MaintenanceItem: Identifiable, Sendable, Equatable {
     var id: String { kind.rawValue }
 }
 
+/// One scan of a barrack: the queue items, and (aib 1.13) the template audit
+/// the Info column shows (nil: not run).
+struct MaintenanceScan: Sendable {
+    var items: [MaintenanceItem]
+    var audit: Result<BarrackAudit, BarrackAuditClient.Failure>? = nil
+}
+
 /// Runs aib's read-only checks for one barrack and turns their output
 /// into queue items. Parsing is separate so it can be tested without aib.
 enum MaintenanceScanner {
-    static func scan(barrack: Barrack) async -> [MaintenanceItem] {
+    static func scan(barrack: Barrack) async -> MaintenanceScan {
         let path = barrack.path
         async let verify = run("aib sessions verify --quiet", in: path)
         async let clean = run("aib sessions clean --dry-run", in: path)
@@ -27,20 +34,24 @@ enum MaintenanceScanner {
         async let skills = run("aib skills check .", in: path)
         async let cli = run("aib version", in: path)
         async let candidates = run(RuleCandidatesClient.listCommand, in: path)
+        async let audit = BarrackAuditClient.run(in: path)
         let agentVersion = (try? String(contentsOfFile: path + "/agent.yaml", encoding: .utf8))
             .flatMap { yamlValue("aib_version", in: $0) }
         let growthMissing = !FileManager.default.fileExists(atPath: path + "/GROWTH.md")
-        return parse(verify: await verify, clean: await clean, gc: await gc, lint: await lint,
-                     skills: await skills, cliVersion: await cli, barrackVersion: agentVersion, path: path,
-                     growthMissing: growthMissing, candidates: await candidates)
+        let result = await audit
+        let items = parse(verify: await verify, clean: await clean, gc: await gc, lint: await lint,
+                          skills: await skills, cliVersion: await cli, barrackVersion: agentVersion, path: path,
+                          growthMissing: growthMissing, candidates: await candidates, audit: try? result.get())
+        return MaintenanceScan(items: items, audit: result)
     }
 
     /// `growthMissing` and an unsubstituted `aib_version` mean a barrack the
     /// CLI made before aib 1.8.1 (its init left sync's part out); `candidates`
-    /// is `aib rules candidates --json` (empty or unparsable: no item).
+    /// is `aib rules candidates --json` (empty or unparsable: no item);
+    /// `audit` is aib 1.13's template audit (open gaps: one item).
     static func parse(verify: String, clean: String, gc: String, lint: String, skills: String,
                       cliVersion: String, barrackVersion: String?, path: String,
-                      growthMissing: Bool = false, candidates: String = "") -> [MaintenanceItem] {
+                      growthMissing: Bool = false, candidates: String = "", audit: BarrackAudit? = nil) -> [MaintenanceItem] {
         let quoted = AgentLauncher.shellQuote(path)
         var items: [MaintenanceItem] = []
         let changed = lines(verify)
@@ -84,6 +95,7 @@ enum MaintenanceScanner {
                                    + ["Rules 화면 위 '규칙 후보'에서 채택·기각합니다"],
                                command: "aib rules candidates"))
         }
+        if let gaps = audit?.maintenanceItem { items.append(gaps) }
         if let cli, let barrackVersion, !unsubstituted, cli != barrackVersion {
             items.append(.init(kind: .versionDrift, title: "배럭 프로토콜 \(barrackVersion) → aib \(cli)", count: 1,
                                details: ["aib sync로 템플릿·프로토콜을 맞춥니다"],

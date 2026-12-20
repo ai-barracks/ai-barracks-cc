@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// agent.yaml as a form (v1 YamlFormEditor): basic info, models and the
-/// approval policy (aib 1.9.0) are editable; aib_version is read-only (aib
+/// agent.yaml as a form (v1 YamlFormEditor): basic info, models, the
+/// approval policy (aib 1.9.0) and the check command (aib 1.13) are editable; aib_version is read-only (aib
 /// sync owns it) and the other top-level blocks are listed as preserved,
 /// editable only as raw text.
 struct AgentYamlEditorView: View {
@@ -14,6 +14,8 @@ struct AgentYamlEditorView: View {
     private let otherKeys: [String]
     /// No `approval:` key yet (agent.yaml from before aib 1.9.0; sync adds it).
     private let approvalMissing: Bool
+    /// No `check:` key yet (before aib 1.13; sync adds an empty one).
+    private let checkMissing: Bool
 
     init(original: String, onSave: @escaping (@escaping StructuredPatch) -> Void, onCancel: @escaping () -> Void) {
         self.original = original
@@ -22,8 +24,10 @@ struct AgentYamlEditorView: View {
         _config = State(initialValue: AgentYamlDocument.parse(original))
         let failures = AgentYamlDocument.blocked(original)
         let missing = failures.contains { $0.field == .approval && $0.reason == .keyNotFound }
+        let noCheck = failures.contains { $0.field == .check && $0.reason == .keyNotFound }
         approvalMissing = missing
-        blocked = failures.filter { !(missing && $0.field == .approval) }.map(\.field.rawValue)
+        checkMissing = noCheck
+        blocked = failures.filter { !(missing && $0.field == .approval) && !(noCheck && $0.field == .check) }.map(\.field.rawValue)
         otherKeys = AgentYamlDocument.otherKeys(original)
     }
 
@@ -55,6 +59,21 @@ struct AgentYamlEditorView: View {
                         .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
                 }
             }
+            if checkMissing {
+                Section("확인 명령 (check)") {
+                    Text("이 agent.yaml에는 check가 없습니다 — aib sync(aib 1.13 이상)가 빈 키를 추가하면 여기서 적을 수 있습니다.")
+                        .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+                }
+            } else if !blocked.contains(AgentYamlDocument.Field.check.rawValue) {
+                Section {
+                    TextField("예: tests/run.sh, npm test", text: $config.check).monospaced()
+                } header: {
+                    Text("확인 명령 (check)")
+                } footer: {
+                    Text("이 배럭의 작업이 맞는지 보는 명령입니다. 세션 시작 때 [AIB CHECK]로 알리고, 에이전트는 끝낼 때 그 결과를 Check에 적습니다. 폴더에서 찾은 후보는 Barrack 화면의 '템플릿 점검'에 나옵니다.")
+                        .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+                }
+            }
             BulletListSection(title: "fallback", placeholder: "모델", items: $config.fallbackModels)
             Section {
                 LabeledContent("aib_version", value: config.aibVersion.isEmpty ? "—" : config.aibVersion).monospaced()
@@ -77,6 +96,7 @@ struct AgentYamlEditorView: View {
         next.version = line(config.version)
         next.description = line(config.description)
         next.primaryModel = line(config.primaryModel)
+        next.check = line(config.check)
         next.fallbackModels = StructuredEditing.cleaned(config.fallbackModels).map(line)
         let patch = StructuredEditing.patch(original: original, mine: next, parse: AgentYamlDocument.parse, merge: AgentYamlDocument.merge) { raw, data in
             AgentYamlDocument.patch(raw, to: data).mapError { StructuredEditing.ambiguous($0.field.rawValue, $0.reason) }

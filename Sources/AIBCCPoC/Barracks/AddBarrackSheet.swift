@@ -30,6 +30,12 @@ struct AddBarrackSheet: View {
     @State private var synced: BarrackAdmin.Outcome?
     /// aib's preview has `git` (1.13+): it takes `--no-git`.
     @State private var aibHasGit = false
+    /// aib 1.13: check command candidates found in the folder (nil: this aib
+    /// does not look, or no preview yet). Kept while options change.
+    @State private var candidates: [BarrackAudit.Candidate]?
+    /// aib 1.13: after making it, start Claude with the audit's request
+    /// (the agent proposes Purpose, Done Criteria, check…; the person adopts).
+    @State private var setupWithAgent = false
 
     private var trimmed: String { path.trimmingCharacters(in: .whitespaces) }
     private var expanded: String { (trimmed as NSString).expandingTildeInPath }
@@ -81,6 +87,17 @@ struct AddBarrackSheet: View {
             }
         }
         .onChange(of: path) { resetResults() }
+        // An existing folder typed or chosen: aib's preview once it settles, so
+        // the check command candidates and the Git line show without a click
+        // (a path still being typed does not flash a preview error).
+        .task(id: expanded) {
+            var isFolder: ObjCBool = false
+            guard !trimmed.isEmpty, !isExistingBarrack, !isLegacyAib, defaults != nil,
+                  FileManager.default.fileExists(atPath: expanded, isDirectory: &isFolder), isFolder.boolValue else { return }
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, preview == nil, !previewing else { return }
+            await loadPreview()
+        }
         .onChange(of: options) { preview = nil }
         .onChange(of: doneText) { preview = nil }
     }
@@ -118,6 +135,24 @@ struct AddBarrackSheet: View {
                     Text("이 배럭에서 끄기").tag("off")
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 220)
+            }
+            if let candidates {
+                field("확인 명령", hint: "이 배럭의 작업이 맞는지 보는 명령(agent.yaml check). 세션 시작 때 알리고, 에이전트는 끝낼 때 그 결과를 Check에 적습니다. 비워 두면 나중에 agent.yaml에서") {
+                    HStack {
+                        TextField("", text: $options.check, prompt: Text(candidates.first.map { "예: \($0.command)" } ?? "예: tests/run.sh"))
+                            .textFieldStyle(.roundedBorder).monospaced()
+                        if !candidates.isEmpty {
+                            Menu("폴더에서 찾은 후보") {
+                                ForEach(candidates) { candidate in
+                                    Button("\(candidate.command)  (\(candidate.source))") { options.check = candidate.command }
+                                }
+                            }
+                            .fixedSize()
+                        }
+                    }
+                }
+                Toggle("만든 뒤 Claude와 함께 빈 곳 채우기 — 폴더를 읽고 목적·완료 기준·확인 명령 안을 냅니다(고른 것만 반영)", isOn: $setupWithAgent)
+                    .toggleStyle(.checkbox).font(Tokens.Font.meta)
             }
             if aibHasGit {
                 field("Git", hint: "어느 저장소에도 속하지 않은 폴더면 git init을 합니다(커밋 없음). 저장소 안의 폴더면 그 저장소를 그대로 씁니다") {
@@ -244,6 +279,7 @@ struct AddBarrackSheet: View {
 
     private func resetResults() {
         preview = nil
+        candidates = nil
         error = nil
         result = nil
         added = nil
@@ -263,6 +299,7 @@ struct AddBarrackSheet: View {
         case let .success(next):
             preview = next; error = nil
             if next.git != nil { aibHasGit = true }
+            if let detected = next.detected { candidates = detected.checkCandidates }
         case let .failure(failure): error = "미리보기 실패: \(failure.message)"
         }
     }
@@ -271,11 +308,26 @@ struct AddBarrackSheet: View {
         running = true
         let target = expanded
         let chosen = currentOptions
+        let withAgent = setupWithAgent && candidates != nil
         Task {
             let outcome = await BarrackAdmin.create(at: target, options: chosen)
             result = outcome
-            running = false
             if outcome.ok { workspace.registryChanged(select: target) }
+            if outcome.ok, withAgent { await startSetupAgent(target) }
+            running = false
+        }
+    }
+
+    /// The new barrack's gaps as one request to Claude (the same request the
+    /// Barrack screen's 템플릿 점검 gives): it proposes, the person adopts.
+    private func startSetupAgent(_ target: String) async {
+        guard case let .success(audit) = await BarrackAuditClient.run(in: target), let request = audit.request else { return }
+        guard let selected = workspace.selectedBarrack,
+              URL(fileURLWithPath: selected.path).standardizedFileURL.path == URL(fileURLWithPath: target).standardizedFileURL.path
+        else { return }
+        if workspace.launchAgent(.claude, skipPermissions: false, task: request) != nil {
+            workspace.destination = .sessions
+            dismiss()
         }
     }
 

@@ -57,6 +57,9 @@ struct AibPreviewView: View {
                 Text(preview.soul.purpose ?? "(미정)").foregroundStyle(preview.soul.purpose == nil ? Tokens.textTertiary : Tokens.textPrimary)
             }
             .font(Tokens.Font.meta)
+            if let check = preview.agent.check, !check.isEmpty {
+                LabeledContent("확인 명령 · agent.yaml") { Text(check).monospaced() }.font(Tokens.Font.meta)
+            }
             if !preview.soul.doneCriteria.isEmpty {
                 LabeledContent("완료 기준 · SOUL.md") {
                     VStack(alignment: .trailing, spacing: 2) {
