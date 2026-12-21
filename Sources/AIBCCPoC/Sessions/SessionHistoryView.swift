@@ -10,6 +10,8 @@ struct SessionHistoryView: View {
     @State private var records: [SessionRecord] = []
     /// aib 1.12 cross-check answers, by session ID (read with the records).
     @State private var crossChecks: [String: CrossCheck] = [:]
+    /// aib 1.14 `aib check run` records, by session.
+    @State private var checkRuns: [String: CheckRun] = [:]
     @State private var status = StatusFilter.all
     @State private var client = "all"
     @State private var query = ""
@@ -39,7 +41,7 @@ struct SessionHistoryView: View {
                 filters
                 List(filtered, selection: $selection) { record in
                     SessionRow(record: record, live: live(for: record), snippet: Self.snippet(record, query: query),
-                               terms: TextSearch.words(query), cross: crossChecks[record.id]).tag(record.id)
+                               terms: TextSearch.words(query), cross: crossChecks[record.id], run: checkRuns[record.id]).tag(record.id)
                 }
                 Text("\(filtered.count) / \(records.count)").font(Tokens.Font.meta)
                     .foregroundStyle(Tokens.textTertiary).padding(6)
@@ -47,7 +49,8 @@ struct SessionHistoryView: View {
         } detail: {
             if let detail {
                 SessionDetailView(detail: detail, workspace: workspace, barrack: barrack.path, live: live(for: detail.record),
-                                  terms: TextSearch.words(query), cross: crossChecks[detail.record.id], onCrossCheck: { reload() })
+                                  terms: TextSearch.words(query), cross: crossChecks[detail.record.id], run: checkRuns[detail.record.id],
+                                  onCrossCheck: { reload() })
                     .id(detail.record.id)
             } else {
                 ContentUnavailableView(filtered.isEmpty ? "표시할 세션이 없습니다" : "세션을 선택하세요", systemImage: "clock.arrow.circlepath")
@@ -184,6 +187,7 @@ struct SessionHistoryView: View {
     private func reload() {
         records = SessionRecords.list(barrackPath: barrack.path)
         crossChecks = CrossCheck.readAll(barrackPath: barrack.path)
+        checkRuns = CheckRun.readAll(barrackPath: barrack.path)
     }
 
     /// v1: opening a `done` card acknowledges its run (never a blocked one).
@@ -202,6 +206,7 @@ private struct SessionRow: View {
     let snippet: String?
     let terms: [String]
     var cross: CrossCheck? = nil
+    var run: CheckRun? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Spacing.s) {
@@ -212,7 +217,7 @@ private struct SessionRow: View {
                 Text("\(record.client) · \(record.started) · \(record.status)")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1)
                 DoneCheckChips(check: DoneCheck.read(record.text), ended: record.state != "active", cross: cross,
-                               crossStale: cross?.isStale(recordText: record.text) ?? false)
+                               crossStale: cross?.isStale(recordText: record.text) ?? false, run: run)
                 if let snippet {
                     Text(Highlight.attributed(snippet, terms: terms, find: "", current: nil))
                         .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
@@ -233,7 +238,9 @@ private struct SessionDetailView: View {
     /// History's cross-check answer for this session: one source, so an
     /// `aib verify` run from a terminal shows here as it does in the list.
     var cross: CrossCheck? = nil
-    /// A cross-check finished (History re-reads the answers).
+    /// aib 1.14: the check command aib ran for this session.
+    var run: CheckRun? = nil
+    /// A cross-check or a check run finished (History re-reads the records).
     var onCrossCheck: () -> Void = {}
     @State private var showRaw = false
     @State private var handoff: HandoffTarget?
@@ -277,7 +284,7 @@ private struct SessionDetailView: View {
             let check = DoneCheck.read(detail.raw)
             if !check.isEmpty {
                 HStack(spacing: Tokens.Spacing.s) {
-                    DoneCheckChips(check: check, ended: detail.record.state != "active")
+                    DoneCheckChips(check: check, ended: detail.record.state != "active", run: run)
                     let summary = [check.done.map { "완료 기준: \($0)" }, check.method.map { "확인: \($0)" }]
                         .compactMap { $0 }.joined(separator: " · ")
                     Text(summary).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
@@ -287,6 +294,8 @@ private struct SessionDetailView: View {
                                   ended: detail.record.state != "active", answer: cross,
                                   stale: cross?.isStale(recordText: detail.raw) ?? false, onChange: onCrossCheck)
             }
+            CheckRunControl(barrack: barrack, sessionID: detail.record.id, check: check,
+                            ended: detail.record.state != "active", run: run, onChange: onCrossCheck)
             if !detail.record.continues.isEmpty && detail.record.continues != "(없음)" {
                 Label("이어받음: \(detail.record.continues)", systemImage: "arrow.turn.down.right")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)

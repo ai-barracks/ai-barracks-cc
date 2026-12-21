@@ -214,7 +214,8 @@ enum WorkingStyleTests {
             "# Session: claude-1\n- **Task**: t\n- **Done**: \(done)\n\(check)\n\n## Log\n- [10:00] x\n\(after)"
         }
         func expect(_ name: String, _ text: String, done: String?, method: String?, result: DoneCheck.Result?, evidence: String?) {
-            let got = DoneCheck.read(text)
+            var got = DoneCheck.read(text)
+            got.raw = nil  // the whole value (aib 1.14 compares it); CR-01a checks it
             let want = DoneCheck(done: done, method: method, result: result, evidence: evidence)
             if got != want { failures.append("\(name): \(got)") }
         }

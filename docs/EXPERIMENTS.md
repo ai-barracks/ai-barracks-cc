@@ -30,9 +30,10 @@
 - **한계**: Check 결과는 에이전트의 자기 신고라서 틀린 "통과"는 잡지 못합니다. 30일 동안 100% 통과는 의심 신호로 봅니다.
 - **계측**: 세션 파일 자체. 판정 때 손으로 셉니다. 기록률, 통과가 아닌 결과의 비율, 경고 뒤 같은 세션에서 채워진 비율, Check가 결정을 바꾼 사례.
 - **화면**(CC 2.6): 에이전트 목록·History에 Done·Check 칩. 결과가 눈에 보이면 기록률이 달라질 수 있으니 2.6 설치 전후를 나눠 셉니다.
+- **바깥 판정**(aib 1.14 · CC 2.10, 2026-12-21부터): `aib check run`이 확인 명령을 직접 돌리고 종료 코드로 Check를 적습니다. 실행 기록은 `sessions/.checks/runs/<id>.json`. 판정 때 **실행 근거가 있는 Check 비율**(Check 줄이 기록의 `check_line`과 같은 세션 / Check를 적은 끝난 세션)을 더 셉니다. `aib barracks audit --json`의 `done_check` 항목 `ran`이 그 분자입니다. 자기 신고 Check와 aib가 돌린 Check의 실패 비율이 다르면 그 차이가 자기 신고의 오차입니다. 1.14 설치 전후를 나눠 셉니다.
 - **시작**: 2026-12-10(aib 1.8.0 출시, 개발용 배럭 sync). `CHECK_MISSING`은 2026-12-11 세션부터
 - **판정일**: 2027-01-10
-- **걷어 내는 방법**: 양식 두 줄, 지침 한 줄, 경고를 지웁니다. CC에서는 `Sessions/DoneCheck.swift`·`DoneCheckChips.swift`와 그 칩을 부르는 세 곳(에이전트 목록, History 목록·세션 머리)을 지웁니다. 남은 세션 파일의 두 줄은 그대로 둬도 아무것도 읽지 않습니다.
+- **걷어 내는 방법**: 양식 두 줄, 지침 한 줄, 경고를 지웁니다. CC에서는 `Sessions/DoneCheck.swift`·`DoneCheckChips.swift`와 그 칩을 부르는 세 곳(에이전트 목록, History 목록·세션 머리)을 지웁니다. 남은 세션 파일의 두 줄은 그대로 둬도 아무것도 읽지 않습니다. 바깥 판정만 걷어 낼 때는 aib의 `scripts/check-run.sh`와 `aib check` 분기, CC의 `Sessions/CheckRun.swift`·`CheckRunView.swift`와 칩의 `run:` 인자를 지웁니다. 남은 `sessions/.checks/runs/`는 아무것도 읽지 않습니다.
 - **판정**: (대기)
 
 ### E3. IMPOSSIBLE.md (개발용 배럭 한 곳에서만 수동)

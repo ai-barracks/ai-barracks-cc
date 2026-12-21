@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.10.0] - 2026-12-21
+
+aib [1.14.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.14.0)과 함께: 세션의 Check는 지금까지 에이전트가 스스로 적은 결과였습니다. 확인 명령을 돌렸다고 적어도, 돌렸는지와 정말 통과했는지는 아무도 보지 않았습니다. aib 1.14의 `aib check run`은 agent.yaml `check` 명령을 aib가 직접 돌리고 종료 코드로 판정해 Check에 적고, 실행 기록을 남깁니다. 이번 판은 그 기록을 화면에 보이고, 앱에서 바로 돌릴 수 있게 합니다. 설계는 ai-barracks의 [docs/rfcs/v1.14-outside-check.md](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.14-outside-check.md) §4. 실행 버튼은 aib 1.14.0이 필요하고, 옛 aib에서는 누르면 "aib 1.14.0 이상으로 올리세요"가 뜹니다.
+
+- **Done·Check 칩**(에이전트 목록, History 목록 줄·세션 머리): 세션의 Check 줄이 aib가 적은 줄과 같으면 칩에 **· aib**가 붙습니다(예: "Check 통과 · aib"). 말풍선은 aib가 돌린 명령, 종료 코드, 걸린 시간, 시각, 출력 끝 다섯 줄입니다. 에이전트가 그 뒤 Check를 다시 썼거나 aib가 돌린 적이 없으면 칩은 지금처럼이고, 말풍선에 "에이전트가 적은 결과입니다(자기 신고)"가 붙습니다. 실행 기록이 따로 있으면 그 요지도 함께 나옵니다.
+- **History 세션 머리 — 확인 명령 실행**:
+  - 실행 기록이 있으면 "aib 실행" 표시와 `명령` → 통과·실패·실패(시간 초과) · exit N · 걸린 시간 · 시각이 한 줄로 나옵니다. **출력 끝**(접힘)에 aib가 남긴 마지막 40줄이 있습니다.
+  - Check 줄이 aib가 적은 것과 다르면 "Check는 에이전트가 다시 씀"(결과가 없으면 "Check에는 아직 결과 없음")이 옆에 붙습니다.
+  - agent.yaml `check`가 있는 배럭에는 **확인 명령 실행**(기록이 있으면 **다시 실행**) 버튼이 있습니다. 앱이 `aib check run --session <id> --json`을 돌리고(최대 10분, 도는 동안 "확인 명령 실행 중…"), 끝나면 기록을 다시 읽습니다. 진행 중인 세션이면 aib가 Check에 결과를 적고, 끝난 세션이면 세션 파일은 그대로 두고 실행 기록만 남는다고 버튼 설명에 적혀 있습니다.
+  - 실행 기록은 배럭 `sessions/.checks/runs/<id>.json`에서 읽습니다. 링크(파일이든 상위 폴더든), 64KB 초과, 다른 세션 것, 모르는 schema는 무시합니다.
+- **템플릿 점검**: "최근 끝난 세션의 Done·Check" 항목에 **aib가 돌림 N**이 붙습니다(aib 1.14). 1.13의 점검 결과는 예전처럼 읽습니다.
+- 자체 검사:
+  - CR-01a: 실행 기록 해석. aib 1.14.0의 실제 JSON(통과, 시간 초과, 끝난 세션)으로 요약 줄을 확인합니다. aib가 적은 Check만 "· aib"이고, 에이전트가 다시 쓴 줄은 "자기 신고"인지 봅니다. `aib check run`의 결과 판별(통과·실패 JSON, 옛 aib의 "Unknown command: check", 시간 초과, 그 밖의 오류)과 명령 문자열을 봅니다. 앱의 제한 시간이 aib의 제한 시간보다 긴지도 확인합니다. 기록 읽기에서는 다른 세션, schema 2, 64KB 초과, 링크 파일, 링크 폴더를 거부하는지 봅니다. 템플릿 점검의 "aib가 돌림"과 1.13 호환도 확인합니다.
+  - 고친 검사: HS-06a는 Check 줄 전체를 따로 보관하게 된 것(aib가 적은 줄과 비교용)을 빼고 비교합니다.
+- **확인 범위**: Linux Swift 6.2로 Foundation만 쓰는 부분(CR-01a, TA-01a·TA-01b, BS-01a·RC-01a·AP-01a·DC-02a·HS-05a·HS-06a)을 macOS 전용 코드 자리에 대역을 두고 실행해 통과했습니다. CR-01a는 aib가 적은 줄 비교와 링크 폴더 거부를 일부러 망가뜨린 빌드에서 실패하는 것도 확인했습니다. SwiftUI 화면(History의 실행 줄·버튼, 칩)은 macOS CI에서 컴파일이 통과했습니다(2.10에서 바뀐 파일에 경고 없음). 화면 모습, 전체 자체 검사, 실제 aib로 돌리는 버튼은 맥 빌드에서 확인합니다.
+
 ## [2.9.0] - 2026-12-20
 
 aib [1.13.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.13.0)과 함께: aib 템플릿이 좋아져도 예전에 만든 배럭은 그 기능을 반쯤만 쓰고, 아무도 그렇다고 알려 주지 않았습니다. `aib sync`는 파일 모양은 맞추지만 사람이 적어야 하는 것(SOUL 목적·완료 기준, 확인 명령)은 채우지 못하고, 사용자가 고른 교정 정책을 바꾸거나 옛 규칙을 고치지도 못합니다. 이번 판은 그 빈 곳을 보여 주고, 항목마다 이미 있는 화면으로 보냅니다. 새 배럭도 처음부터 템플릿을 다 쓰도록 만듭니다. 설계는 ai-barracks의 [docs/rfcs/v1.13-template-reach.md](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.13-template-reach.md) §5. 새 기능은 aib 1.13.0이 필요하고, 옛 aib에서는 숨거나 "aib 1.13.0 이상에서 볼 수 있습니다"가 뜹니다.

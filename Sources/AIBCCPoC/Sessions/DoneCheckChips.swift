@@ -9,6 +9,8 @@ struct DoneCheckChips: View {
     var cross: CrossCheck? = nil
     /// The record moved on since that reading (`CrossCheck.isStale`).
     var crossStale = false
+    /// aib 1.14 `aib check run`: the command aib ran for this session.
+    var run: CheckRun? = nil
 
     var body: some View {
         if !check.isEmpty {
@@ -16,7 +18,7 @@ struct DoneCheckChips: View {
                 if let done = check.done {
                     chip("Done", color: Tokens.textSecondary).help("완료 기준: \(done)")
                 }
-                chip(check.label(ended: ended), color: color).help(check.help(ended: ended))
+                chip(check.label(ended: ended, run: run), color: color).help(check.help(ended: ended, run: run))
                 if let cross { CrossCheckChip(answer: cross, stale: crossStale) }
             }
         }

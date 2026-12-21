@@ -73,12 +73,14 @@ struct AgentWork: Equatable, Sendable {
     let latestLog: String?
     /// aib 1.8.0 Done·Check (RFC v1.9 §8.7).
     var check = DoneCheck(done: nil, method: nil, result: nil, evidence: nil)
+    /// aib 1.14 `aib check run` for this session.
+    var run: CheckRun? = nil
 
     static func read(barrackPath: String, sessions: [String]) -> [String: AgentWork] {
         Dictionary(sessions.compactMap { id in
             SessionRecords.detail(barrackPath: barrackPath, id: id).map {
                 (id, AgentWork(task: shown($0.record.task) ?? "", latestLog: $0.log.last.flatMap(shown),
-                               check: DoneCheck.read($0.raw)))
+                               check: DoneCheck.read($0.raw), run: CheckRun.read(barrackPath: barrackPath, sessionID: id)))
             }
         }, uniquingKeysWith: { first, _ in first })
     }
@@ -130,7 +132,7 @@ private struct AgentRow: View {
                     Text(log).font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(2)
                 }
                 if let check = work?.check {
-                    DoneCheckChips(check: check, ended: pane.hasExited)
+                    DoneCheckChips(check: check, ended: pane.hasExited, run: work?.run)
                 }
             }
             Button(action: close) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)) }
