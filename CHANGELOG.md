@@ -1,5 +1,33 @@
 # Changelog
 
+## [2.9.0] - 2026-12-20
+
+aib [1.13.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.13.0)과 함께: aib 템플릿이 좋아져도 예전에 만든 배럭은 그 기능을 반쯤만 쓰고, 아무도 그렇다고 알려 주지 않았습니다. `aib sync`는 파일 모양은 맞추지만 사람이 적어야 하는 것(SOUL 목적·완료 기준, 확인 명령)은 채우지 못하고, 사용자가 고른 교정 정책을 바꾸거나 옛 규칙을 고치지도 못합니다. 이번 판은 그 빈 곳을 보여 주고, 항목마다 이미 있는 화면으로 보냅니다. 새 배럭도 처음부터 템플릿을 다 쓰도록 만듭니다. 설계는 ai-barracks의 [docs/rfcs/v1.13-template-reach.md](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.13-template-reach.md) §5. 새 기능은 aib 1.13.0이 필요하고, 옛 aib에서는 숨거나 "aib 1.13.0 이상에서 볼 수 있습니다"가 뜹니다.
+
+- **템플릿 점검**(Barrack 화면 오른쪽 정보 패널, "템플릿 점검 — 템플릿 활용 4/10"): `aib barracks audit --json`을 정비 점검과 같은 때 읽습니다(파일은 바꾸지 않음).
+  - 빈 곳마다 이름, 상태(없음·비어 있음·옛 방식·넘침·꺼짐), 왜 필요한지, 근거(확인 명령 후보, 규칙 줄 번호, sync가 바꿀 파일)가 나옵니다. 배럭의 마지막 sync 뒤에 생긴 기능은 "aib 1.13.0에서 생김"을 달고 위에 옵니다.
+  - 버튼은 고치는 화면으로 갑니다. 템플릿 반영은 **Sync…**(dry-run 뒤 Enter), 목적·완료 기준은 **SOUL 편집**, 확인 명령은 **agent.yaml 편집**, 교정 정책은 **정책 바꾸기…**, Git은 **Git 화면에서 만들기**.
+  - 사람이 정할 빈 곳(목적, 완료 기준, 확인 명령, 조건 없는 규칙, 같은 말 묶음)은 **에이전트에게 안 받기**(Claude·Codex)로 넘길 수 있습니다. 에이전트가 폴더를 읽고 항목마다 안을 내고, 파일은 사람이 고른 안만 반영합니다. 첫 요청은 aib가 만든 문장 그대로입니다.
+  - 정보 항목(최근 끝난 세션의 Done·Check 수, 직접 고친 기본 스킬, 직접 쓴 교정 정책)은 아래에 회색으로 나옵니다.
+- **정비 큐 "템플릿 빈 곳"**: 점검에서 고칠 것이 있으면 한 항목으로, 빈 곳마다 한 줄씩(새 기능 먼저) 보여 줍니다.
+- **확인 명령(agent.yaml `check`)**: agent.yaml 폼에 "확인 명령 (check)" 칸이 생겼습니다. aib 1.13은 세션 시작 때 `[AIB CHECK]`로 이 명령을 알리고, 에이전트는 끝낼 때 그 결과를 Check에 적습니다. 키가 없는 옛 agent.yaml이면 막지 않고 "aib sync가 빈 키를 추가하면 여기서 적을 수 있습니다"라고 알려 줍니다. 줄 끝 주석은 남깁니다.
+- **새 배럭 만들기**:
+  - 있는 폴더를 고르면 미리보기를 바로 읽습니다(입력을 멈추고 0.5초 뒤). aib가 폴더에서 찾은 확인 명령 후보(실행 파일 `tests/run.sh`, `npm test`, `make test`, `pytest`, `swift test`, `cargo test`, `go test ./...`)가 "폴더에서 찾은 후보" 메뉴로 나오고, 고른 명령은 `--check`로 넘어갑니다. 미리보기에는 "확인 명령 · agent.yaml" 줄이 생깁니다.
+  - **만든 뒤 Claude와 함께 빈 곳 채우기**를 켜면, 만든 직후 그 배럭의 템플릿 점검 요청으로 Claude를 시작합니다. 목적·완료 기준·확인 명령 안을 내고, 고른 것만 반영합니다.
+- **Git 저장소가 아닌 배럭**([#1](https://github.com/ai-barracks/ai-barracks-cc/issues/1)):
+  - Git 화면의 "Git 저장소가 아닙니다"에 **Git 저장소 만들기** 버튼이 생겼습니다. 확인을 받은 뒤 그 배럭 폴더에서 `git init`을 합니다(커밋 없음, 첫 커밋은 이 화면에서).
+  - 버튼은 git이 영어로(`LC_ALL=C`) "저장소가 아님"이라고 답할 때만 보입니다. 다른 저장소 안이면 만들지 않고, "dubious ownership" 같은 거부는 git의 답을 그대로 보여 줍니다.
+  - 새 배럭은 aib 1.13부터 `aib init`이 저장소를 만듭니다. aib가 지원하면 새 배럭 미리보기에 Git 줄(새 저장소 · 저장소 ○○ 안 · 만들지 않음 · git 없음 · 알 수 없음)과 "Git 저장소로 시작" 체크(끄면 `--no-git`)가 나옵니다.
+  - 다른 배럭으로 넘어가면 이전 Git 결과 문구는 지웁니다.
+- 자체 검사:
+  - TA-01a: 템플릿 점검 해석. 새 기능 먼저, 항목별 고치는 화면, 근거 줄, 정비 항목, 에이전트 요청, 다 쓴 배럭(항목·요청 없음)을 봅니다. 옛 aib(1.12의 목록 출력·Usage)와 실패를 가리고, Sync·정책 버튼의 dry-run 명령도 확인합니다.
+  - TA-01b: agent.yaml `check` 폼. 빈 값, 저장 뒤 주석 보존, 따옴표 이스케이프, 옛 배럭의 키 없음을 봅니다. SOUL 완료 기준의 1.13 힌트 주석은 기준으로 세지 않고 편집 뒤에도 남습니다. 새 배럭의 `--check`(`--no-git` 앞, 빈 값은 넘기지 않음), 미리보기의 `agent.check`·`detected` 해석, 1.12 미리보기 호환도 확인합니다.
+  - GT-03a: 실제 git으로 저장소 만들기. 커밋 없음, 두 번째 시도와 다른 저장소 안에서는 거부, 한국어 로캘에서도 판정합니다.
+  - 고친 검사: BS-01a에 1.13 init 미리보기의 git, MT-01d에 배럭별 점검 결과 보관, YM-01b에 옛 agent.yaml의 check 키 없음을 넣었습니다.
+  - JSON 예시는 aib 1.13.0의 실제 출력입니다(1.9로 만든 배럭).
+- **macOS 빌드 CI**(`.github/workflows/build.yml`): push와 PR마다 `macos-latest` 러너에서 `swift build --product AIBCCPoC`로 컴파일합니다. 지금까지는 맥에서 빌드해야 SwiftUI 오류를 알 수 있었습니다. 서명·패키징·자체 검사는 하지 않으므로 출시 검증(docs/RELEASE.md)을 대신하지 않습니다.
+- **확인 범위**: Linux Swift 6.2로 Foundation만 쓰는 부분(TA-01a·TA-01b, BS-01a·RC-01a·AP-01a·DC-02a·HS-05a·HS-06a)을 macOS 전용 코드 자리에 대역을 두고 실행해 통과했습니다. SwiftUI 화면(템플릿 점검 패널, agent.yaml 칸, 배럭 추가 시트의 후보·설정 세션)은 아래 macOS CI에서 컴파일이 통과했습니다(Xcode 26.6, Swift 6.3.3, 2.9에서 새로 생긴 경고 없음). 화면 모습, 전체 자체 검사, 실제 aib로 도는 MT-01d·GT-03a는 맥 빌드에서 확인합니다. 출시 빌드 검증 결과는 [docs/RELEASE.md](docs/RELEASE.md)에 있습니다.
+
 ## [2.8.0] - 2026-12-16
 
 aib [1.12.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.12.0)과 함께: Anthropic Institute의 [scaling-agents 보고서](https://www.anthropic.com/institute/scaling-agents)(2026-12-15)에서 가져온 것들입니다. 에이전트가 늘수록 병목은 만들기보다 확인과 조율입니다. 설계는 ai-barracks의 [docs/rfcs/v1.12-agent-team-lessons.md](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.12-agent-team-lessons.md). 새 기능은 aib 1.12.0이 필요하고, 옛 aib에서는 숨거나 업데이트를 안내합니다. **aib 1.12.1 권장**: 1.12.0의 `aib doctor`는 `--version`에 답하지 않는 클라이언트를 끝없이 기다려, 이 맥의 codex가 그랬을 때 모델 확인이 앱의 자식 프로세스 제한(300초)까지 묶였습니다. 1.12.1은 10초에서 끊습니다.

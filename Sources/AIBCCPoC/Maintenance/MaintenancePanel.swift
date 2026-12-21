@@ -66,9 +66,11 @@ private struct MaintenanceRow: View {
 @MainActor
 @Observable
 final class MaintenanceStore {
-    typealias Scanner = @Sendable (Barrack) async -> [MaintenanceItem]
+    typealias Scanner = @Sendable (Barrack) async -> MaintenanceScan
 
     private var items: [MaintenanceItem] = []
+    /// aib 1.13's template audit from the same scan (nil: not scanned yet).
+    private var audit: Result<BarrackAudit, BarrackAuditClient.Failure>?
     /// Whose `items` these are.
     private(set) var barrackID: Barrack.ID?
     private var scanningID: Barrack.ID?
@@ -84,6 +86,11 @@ final class MaintenanceStore {
         barrack != nil && barrack?.id == barrackID ? items : []
     }
 
+    /// The audit found in `barrack`; nil while another barrack's is held.
+    func audit(for barrack: Barrack?) -> Result<BarrackAudit, BarrackAuditClient.Failure>? {
+        barrack != nil && barrack?.id == barrackID ? audit : nil
+    }
+
     func isScanning(_ barrack: Barrack?) -> Bool {
         barrack != nil && barrack?.id == scanningID
     }
@@ -94,12 +101,14 @@ final class MaintenanceStore {
         let request = generation
         if barrackID != barrack.id {
             items = []
+            audit = nil
             barrackID = barrack.id
         }
         scanningID = barrack.id
         let found = await scanner(barrack)
         guard request == generation else { return }
-        items = found
+        items = found.items
+        audit = found.audit
         scanningID = nil
     }
 }

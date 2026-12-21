@@ -129,7 +129,18 @@ struct AibPreview: Decodable, Equatable, Sendable {
         let doneCriteria: [String]
         enum CodingKeys: String, CodingKey { case purpose, doneCriteria = "done_criteria" }
     }
-    struct Agent: Decodable, Equatable, Sendable { let description: String; let approval: Approval }
+    struct Agent: Decodable, Equatable, Sendable {
+        let description: String
+        let approval: Approval
+        /// aib 1.13: agent.yaml `check` after the step (nil from older aib).
+        var check: String?
+    }
+    /// aib 1.13: what the folder already has — check command candidates found
+    /// from its files alone (nothing is run).
+    struct Detected: Decodable, Equatable, Sendable {
+        let checkCandidates: [BarrackAudit.Candidate]
+        enum CodingKeys: String, CodingKey { case checkCandidates = "check_candidates" }
+    }
     struct Growth: Decodable, Equatable, Sendable {
         /// corrections (1.9.0 rows) · legacy (the old rows, kept until the user switches) · custom
         let current: String
@@ -150,6 +161,25 @@ struct AibPreview: Decodable, Equatable, Sendable {
         enum CodingKeys: String, CodingKey { case policyLine = "policy_line", `protocol` }
     }
 
+    /// aib 1.13+, init only: what init does about git (nil for sync and from older aib).
+    struct Git: Decodable, Equatable, Sendable {
+        /// init · existing · off · no_git · unknown
+        let state: String
+        let toplevel: String?
+        let message: String?
+
+        /// The preview line, and whether it needs the person's attention.
+        var summary: (text: String, warning: Bool) {
+            switch state {
+            case "init": return ("Git: 새 저장소를 만듭니다(git init, 커밋 없음)", false)
+            case "existing": return ("Git: 저장소 \(toplevel ?? "?") 안 — 새로 만들지 않고 그대로 씁니다", false)
+            case "off": return ("Git: 저장소를 만들지 않습니다", false)
+            case "no_git": return ("Git이 설치되어 있지 않아 저장소를 만들지 않습니다", true)
+            default: return ("Git: 저장소인지 알 수 없어 그대로 둡니다 — \(message ?? state)", true)
+            }
+        }
+    }
+
     let kind: String
     let target: String
     let barrackExists: Bool
@@ -162,8 +192,11 @@ struct AibPreview: Decodable, Equatable, Sendable {
     let promptPreview: Prompt
     /// nil before aib 1.11.
     let managedSkills: [ManagedSkill]?
+    let git: Git?
+    /// nil before aib 1.13.
+    let detected: Detected?
     enum CodingKeys: String, CodingKey {
-        case kind, target, files, summary, soul, agent, managedSkills = "managed_skills"
+        case kind, target, files, summary, soul, agent, git, detected, managedSkills = "managed_skills"
         case barrackExists = "barrack_exists", claudeSettingsChanged = "claude_settings_changed"
         case growthPolicy = "growth_policy", promptPreview = "prompt_preview"
     }
@@ -200,6 +233,13 @@ struct InitOptions: Equatable, Sendable {
     /// "off" writes `autoMemoryEnabled: false` to the barrack's
     /// .claude/settings.json; "keep" leaves Claude's default.
     var claudeMemory = "keep"
+    /// false passes `--no-git` (aib 1.13+; the sheet offers it only when
+    /// aib's preview has `git`). true: init makes a folder that is in no
+    /// repository one.
+    var git = true
+    /// agent.yaml `check` (aib 1.13+; the sheet offers it only when aib's
+    /// preview has `detected`). Empty: no `--check`.
+    var check = ""
 
     var arguments: [String] {
         var out: [String] = []
@@ -207,7 +247,18 @@ struct InitOptions: Equatable, Sendable {
         if !purpose.isEmpty { out += ["--purpose", purpose] }
         for item in done.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !item.isEmpty { out += ["--done", item] }
         out += ["--approval", approval.rawValue, "--claude-memory", claudeMemory == "off" ? "off" : "keep"]
+        let check = StructuredEditingLine.single(check)
+        if !check.isEmpty { out += ["--check", check] }
+        if !git { out.append("--no-git") }
         return out
+    }
+}
+
+/// One line, trimmed: what a single-line field may pass to aib.
+enum StructuredEditingLine {
+    static func single(_ text: String) -> String {
+        text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
 

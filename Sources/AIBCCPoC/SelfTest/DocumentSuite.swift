@@ -362,8 +362,9 @@ struct DocumentSuite {
             if case let .failure(got) = patched(raw, change), got == want { continue }
             failures.append("fail closed \(want.reason)")
         }
-        // An agent.yaml from before aib 1.9.0 has no approval key: reported as absent (DC-02a), not blocked.
-        let yamlBlocked = AgentYamlDocument.blocked(rich).filter { !($0.field == .approval && $0.reason == .keyNotFound) }
+        // An agent.yaml from before aib 1.9.0 has no approval key (before 1.13 no check key): reported as
+        // absent (DC-02a, TA-01b), not blocked.
+        let yamlBlocked = AgentYamlDocument.blocked(rich).filter { !([.approval, .check].contains($0.field) && $0.reason == .keyNotFound) }
         if !yamlBlocked.isEmpty || base.aibVersion != "1.1" { failures.append("blocked rich") }
         return check("YM-01b", "agent.yaml 패치 = v1(주석·따옴표 유지, fallback 삽입·삭제, 모호하면 실패) + v1 YAML 손상 4건 수정", failures, start)
     }

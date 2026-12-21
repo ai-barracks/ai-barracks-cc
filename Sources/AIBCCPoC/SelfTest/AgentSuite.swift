@@ -300,7 +300,8 @@ struct AgentSuite {
         let b = Barrack(name: "mt-b", path: "/tmp/aibcc-mt-b", description: nil)
         let store = MaintenanceStore { barrack in
             if barrack.name == "mt-a" { try? await Task.sleep(for: .milliseconds(400)) }
-            return [MaintenanceItem(kind: .clean, title: "from \(barrack.name)", count: 1, details: [barrack.path], command: "true")]
+            return MaintenanceScan(items: [MaintenanceItem(kind: .clean, title: "from \(barrack.name)", count: 1, details: [barrack.path], command: "true")],
+                                   audit: .failure(.failed(barrack.name)))
         }
         let slowA = Task { await store.scan(a) }
         try? await Task.sleep(for: .milliseconds(50))
@@ -309,6 +310,8 @@ struct AgentSuite {
         await slowA.value
         if store.items(for: b).map(\.title) != ["from mt-b"] { failures.append("b items \(store.items(for: b).map(\.title))") }
         if !store.items(for: a).isEmpty { failures.append("a's late result kept") }
+        // aib 1.13's audit rides on the same scan: only the barrack it came from.
+        if store.audit(for: b) != .failure(.failed("mt-b")) || store.audit(for: a) != nil { failures.append("audit follows barrack") }
         if store.isScanning(b) || store.isScanning(a) { failures.append("still scanning") }
         // Back to a mid-scan of b: the later request wins again.
         let slowAgain = Task { await store.scan(a) }
@@ -316,7 +319,7 @@ struct AgentSuite {
         if !store.items(for: a).isEmpty { failures.append("a shows b's items") }
         await slowAgain.value
         if store.items(for: a).map(\.title) != ["from mt-a"] { failures.append("a items \(store.items(for: a).map(\.title))") }
-        return .make("MT-01d", "점검 중 배럭 전환: 결과·실행 대상이 그 배럭에만, 늦게 온 결과는 버림, 새 요청은 실행",
+        return .make("MT-01d", "점검 중 배럭 전환: 결과·실행 대상·템플릿 점검이 그 배럭에만, 늦게 온 결과는 버림, 새 요청은 실행",
                      status: failures.isEmpty ? .pass : .fail, cause: .app,
                      evidence: ["failures": failures.joined(separator: " | ")], startedAt: start)
     }

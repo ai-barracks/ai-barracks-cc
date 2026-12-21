@@ -2,7 +2,7 @@ import Foundation
 
 /// Port of CC v1.6.1 `yamlDocument.ts`: the agent.yaml fields the form
 /// edits (name, version, description, models.primary, models.fallback,
-/// aib_version, and aib 1.9.0's approval), patched line by line so comments, quoting style and every
+/// aib_version, aib 1.9.0's approval and aib 1.13's check), patched line by line so comments, quoting style and every
 /// other block (memory, hooks, skills, constitution, …) stay byte-identical.
 ///
 /// Deliberate differences from v1, each a case where v1 wrote broken or
@@ -21,12 +21,15 @@ struct AgentConfig: Equatable {
     /// aib 1.9.0 `approval: risky | all` as written ("" when the key is absent;
     /// read it with `Approval.parse` semantics: anything but `all` is risky).
     var approval = ""
+    /// aib 1.13 `check:` — the command that shows the barrack's work is right
+    /// ("" when empty or absent; sync adds an empty key).
+    var check = ""
 }
 
 enum AgentYamlDocument {
     enum Field: String, CaseIterable {
         case name, version, description, primaryModel = "models.primary", fallbackModels = "models.fallback", aibVersion = "aib_version"
-        case approval
+        case approval, check
     }
 
     enum Reason: Error, Equatable {
@@ -46,7 +49,8 @@ enum AgentYamlDocument {
     }
 
     private static let scalarKeys: [(Field, String)] = [(.name, "name"), (.version, "version"), (.description, "description"),
-                                                         (.aibVersion, "aib_version"), (.approval, "approval")]
+                                                         (.aibVersion, "aib_version"), (.approval, "approval"),
+                                                         (.check, "check")]
 
     static func parse(_ raw: String) -> AgentConfig {
         var config = AgentConfig()
@@ -64,6 +68,7 @@ enum AgentYamlDocument {
                 case .version: config.version = value
                 case .description: config.description = value
                 case .approval: config.approval = value
+                case .check: config.check = value
                 default: config.aibVersion = value
                 }
                 inModels = false
@@ -120,6 +125,7 @@ enum AgentYamlDocument {
             case .primaryModel: probe.primaryModel += "probe"
             case .fallbackModels: probe.fallbackModels.append("probe")
             case .approval: probe.approval = probe.approval == "all" ? "risky" : "all"
+            case .check: probe.check += "probe"
             case .aibVersion: break
             }
             if case let .failure(failure) = patch(raw, to: probe) { return failure }
@@ -134,9 +140,10 @@ enum AgentYamlDocument {
               let primary = StructuredEditing.pick(base.primaryModel, mine.primaryModel, theirs.primaryModel),
               let fallback = StructuredEditing.pick(base.fallbackModels, mine.fallbackModels, theirs.fallbackModels),
               let aib = StructuredEditing.pick(base.aibVersion, mine.aibVersion, theirs.aibVersion),
-              let approval = StructuredEditing.pick(base.approval, mine.approval, theirs.approval) else { return nil }
+              let approval = StructuredEditing.pick(base.approval, mine.approval, theirs.approval),
+              let check = StructuredEditing.pick(base.check, mine.check, theirs.check) else { return nil }
         return AgentConfig(name: name, version: version, description: description, primaryModel: primary,
-                           fallbackModels: fallback, aibVersion: aib, approval: approval)
+                           fallbackModels: fallback, aibVersion: aib, approval: approval, check: check)
     }
 
     /// Top-level keys the form does not edit (shown as preserved).
@@ -154,6 +161,7 @@ enum AgentYamlDocument {
         case .description: config.description
         case .aibVersion: config.aibVersion
         case .approval: config.approval
+        case .check: config.check
         case .primaryModel: config.primaryModel
         case .fallbackModels: config.fallbackModels.joined(separator: "\n")
         }
