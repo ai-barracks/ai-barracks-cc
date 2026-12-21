@@ -355,7 +355,8 @@ struct AgentSuite {
     }
 
     /// Every sealed session of every barrack: our verdict vs `aib sessions
-    /// verify --quiet` (which lists only the changed ones).
+    /// verify` (one `<modified|deleted|invalid> <id>` line per problem; the
+    /// maintenance queue reads the same lines).
     private func sealsAgreeWithAib() async -> TestResult {
         let start = ContinuousClock.now
         var checked = 0
@@ -363,9 +364,8 @@ struct AgentSuite {
         for barrack in harness.workspace.barracks {
             let seals = (try? FileManager.default.contentsOfDirectory(atPath: barrack.path + "/sessions/.seals")) ?? []
             guard !seals.isEmpty else { continue }
-            let changed = Set(MaintenanceScanner.lines(await AibShell.run("aib sessions verify --quiet", in: barrack.path))
-                .flatMap { $0.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }) }
-                .map(String.init))
+            let changed = Set(MaintenanceScanner.sealProblems(await AibShell.run(MaintenanceScanner.sealCommand, in: barrack.path))
+                .compactMap { $0.split(separator: " ").last.map(String.init) })
             for seal in seals where seal.hasSuffix(".sha256") {
                 let id = String(seal.dropLast(7))
                 guard let detail = SessionRecords.detail(barrackPath: barrack.path, id: id) else { continue }
