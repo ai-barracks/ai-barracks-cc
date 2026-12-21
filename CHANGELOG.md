@@ -12,7 +12,7 @@ aib [1.15.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.15.0)과
 - 학습 모드 시트는 두 스킬을 받도록 일반화했습니다(`StarterSkill`). 학습 모드의 문구, ⌘⇧L, 첫 요청은 그대로입니다.
 - 자체 검사:
   - DP-01a: 깊게 시작의 첫 요청(Claude·Codex, 따옴표·줄바꿈·한글), 스킬 경로, 1.14 배럭(learning-mode만 있음)에서 막히는지, 시작 조건, 안내 문구를 봅니다. 학습 모드가 예전과 같은 첫 요청과 안내를 내는지도 확인합니다. Codex 첫 요청의 `$`와 스킬 파일 경로를 일부러 망가뜨린 빌드에서 실패합니다.
-- **확인 범위**: Linux Swift 6.2로 DP-01a(와 CR-01a, TA-01a·b 등 Foundation 부분)를 돌려 통과했습니다. 시트·버튼·⌘K 항목의 빌드와 모습, 실제 Claude·Codex가 `/deepen`·`$deepen`을 첫 요청으로 받아 스킬로 시작하는지는 맥에서 확인합니다(aib 1.15 발동 시험의 cc-first-deep 항목).
+- **확인 범위**: Linux Swift 6.2로 DP-01a(와 CR-01a, TA-01a·b 등 Foundation 부분)를 돌려 통과했습니다. 시트·버튼·⌘K 항목은 macOS CI에서 컴파일이 통과했습니다(2.11에서 바뀐 파일에 경고 없음). 화면 모습, 전체 자체 검사, 실제 Claude·Codex가 `/deepen`·`$deepen`을 첫 요청으로 받아 스킬로 시작하는지는 맥에서 확인합니다(aib 1.15 발동 시험의 cc-first-deep 항목).
 
 ## [2.10.0] - 2026-12-21
 
