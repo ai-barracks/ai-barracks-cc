@@ -56,3 +56,15 @@
 - **판정일**: 시작 + 30일
 - **걷어 내는 방법**: `scripts/recall.sh`·`recall.pl`과 hook 두 곳의 몇 줄, `defaults`의 `recall` 키, 첫 실행 시트의 스위치를 지웁니다. hook 정의 문자열은 그대로라 Codex `/hooks`에서 다시 신뢰할 것이 없고, 남은 `sessions/.recall/`은 지워도 됩니다.
 - **판정**: (대기)
+
+### E5. 깊게: 요청을 더 깊은 버전으로 (aib 1.15 `deepen`, aibcc 2.11 깊게 시작)
+
+- **무엇**: 사용자가 깊이를 요청할 때만 켜지는 기본 스킬. 시작 전에 전문가라면 더 할 일·원자료·방법과 도구·바깥 판정을 답하고, 다시 쓴 요청을 보여 준 뒤 사용자가 채택·일부만·원래대로를 고를 때까지 손대지 않습니다. aibcc에는 ⌘K "깊게 시작"과 New Agent 막대의 "깊게"가 있습니다. 근거: Felix Rieseberg의 [How to be more ambitious](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) Depth 절, 설계는 ai-barracks의 [docs/rfcs/v1.15-deepen.md](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.15-deepen.md).
+- **출시 조건**: 맥에서 실제 Claude·Codex로 발동 시험(`tests/manual/skill_trigger_eval.sh`)을 돌려 기준을 넘어야 합니다. 기준은 깊이 요청 4/5 이상, 낱말만 겹치는 요청을 포함한 일반 요청 0/5, 학습·council 요청에서 오발동 0입니다.
+- **계측**: 세션 파일 `## Log`의 `deepen: 원래 → 다시 쓴 요청 (채택|일부|원래대로)`와 `deepen 효과: …` 줄. 판정 때 손으로 셉니다.
+- **유지 기준**: 30일 안에 다시 쓴 요청이 실제로 만든 것을 바꾼 사례 1건 이상(`deepen 효과` 줄과 그 세션의 산출물로 사람이 확인). 그리고 채택·일부가 제안의 절반 이상.
+- **한계**: `deepen 효과`는 에이전트의 자기 신고입니다. 사례는 세션 기록과 산출물로 사람이 확인해야 근거가 됩니다.
+- **시작**: aib 1.15.0 출시 뒤 개발용 배럭을 sync한 날
+- **판정일**: 시작 + 30일
+- **걷어 내는 방법**: aib의 `templates/skills/deepen/`과 `.sync-manifest`의 한 줄을 지웁니다. 배럭에 남은 사본은 표에 설명문 한 줄로 남을 뿐이라 지워도 되고 둬도 됩니다. aibcc에서는 `StarterSkill.deepen`과 진입점 두 곳(⌘K, New Agent 막대), `isDeepenSheetPresented`를 지웁니다.
+- **판정**: (대기)

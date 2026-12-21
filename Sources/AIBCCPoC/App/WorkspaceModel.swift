@@ -87,6 +87,8 @@ final class WorkspaceModel {
     var isCouncilSheetPresented = false
     /// ⌘⇧L: start an agent in learning mode (aib 1.11 default skill).
     var isLearningSheetPresented = false
+    /// ⌘K "깊게 시작" / the agent bar's 깊게 (aib 1.15 deepen, experiment E5).
+    var isDeepenSheetPresented = false
     /// v1 System's batch sync (P05).
     var isSyncSheetPresented = false
     var isAddBarrackPresented = false

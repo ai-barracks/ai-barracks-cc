@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.11.0] - 2026-12-21
+
+aib [1.15.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.15.0)과 함께: 같은 모델이라도 요청이 깊으면 결과가 달라집니다. 그런데 "전문가라면 무엇을 더 볼까, 어떤 원자료와 도구로, 맞았는지는 누가 판정할까"를 매번 직접 쓰기는 어렵습니다. aib 1.15의 기본 스킬 `deepen`은 에이전트가 그 네 가지를 먼저 답하고 요청을 다시 써서 제안하게 합니다. 이번 판은 그 스킬을 학습 모드처럼 앱에서 바로 시작하게 합니다. 설계는 ai-barracks의 [docs/rfcs/v1.15-deepen.md](https://github.com/ai-barracks/ai-barracks/blob/v1.15.0/docs/rfcs/v1.15-deepen.md) §2.4이고, 실험 E5입니다([docs/EXPERIMENTS.md](docs/EXPERIMENTS.md)).
+
+- **깊게 시작**(⌘K "깊게 시작", New Agent 막대의 "깊게"):
+  - 학습 모드와 같은 시트에 할 일과 에이전트(Claude·Codex)를 고르면, 새 칸의 에이전트가 `/deepen <할 일>`(Codex는 `$deepen <할 일>`)로 시작합니다. 줄바꿈은 공백 하나로 잇고, 글자는 그대로 갑니다.
+  - 에이전트는 바로 손대지 않습니다. 전문가라면 더 할 일, 원자료, 도구, 바깥 판정을 답하고 다시 쓴 요청을 보여 준 뒤, 채택·일부만·원래대로를 고르면 진행합니다.
+  - 배럭에 `skills/deepen/SKILL.md`가 없으면(aib 1.15 전) 시작이 막히고 "aib 1.15 이상으로 aib sync 하면 쓸 수 있습니다"가 뜹니다.
+  - 단축키는 두지 않았습니다. 실험이 유지로 판정되면 그때 정합니다.
+- 학습 모드 시트는 두 스킬을 받도록 일반화했습니다(`StarterSkill`). 학습 모드의 문구, ⌘⇧L, 첫 요청은 그대로입니다.
+- 자체 검사:
+  - DP-01a: 깊게 시작의 첫 요청(Claude·Codex, 따옴표·줄바꿈·한글), 스킬 경로, 1.14 배럭(learning-mode만 있음)에서 막히는지, 시작 조건, 안내 문구를 봅니다. 학습 모드가 예전과 같은 첫 요청과 안내를 내는지도 확인합니다. Codex 첫 요청의 `$`와 스킬 파일 경로를 일부러 망가뜨린 빌드에서 실패합니다.
+- **확인 범위**: Linux Swift 6.2로 DP-01a(와 CR-01a, TA-01a·b 등 Foundation 부분)를 돌려 통과했습니다. 시트·버튼·⌘K 항목은 macOS CI에서 컴파일이 통과했습니다(2.11에서 바뀐 파일에 경고 없음). 실제 Claude·Codex가 `/deepen`·`$deepen`을 첫 요청으로 받아 스킬로 시작하는지는 aib 1.15 발동 시험의 cc-first-deep 항목으로 맥에서 쟀습니다(Claude Code 2.1.353, codex-cli 0.179.0). 두 클라이언트 모두 1/1입니다. Codex는 처음에 0으로 판정됐는데, `$deepen`이면 Codex가 SKILL.md를 명령 없이 턴에 넣어서 판정 장치가 놓친 것이었습니다. 고친 판정으로 같은 기록과 새 실행 모두 1/1입니다. 화면 모습과 전체 자체 검사는 출시 빌드에서 확인합니다.
+
 ## [2.10.0] - 2026-12-21
 
 aib [1.14.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.14.0)과 함께: 세션의 Check는 지금까지 에이전트가 스스로 적은 결과였습니다. 확인 명령을 돌렸다고 적어도, 돌렸는지와 정말 통과했는지는 아무도 보지 않았습니다. aib 1.14의 `aib check run`은 agent.yaml `check` 명령을 aib가 직접 돌리고 종료 코드로 판정해 Check에 적고, 실행 기록을 남깁니다. 이번 판은 그 기록을 화면에 보이고, 앱에서 바로 돌릴 수 있게 합니다. 설계는 ai-barracks의 [docs/rfcs/v1.14-outside-check.md](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.14-outside-check.md) §4. 실행 버튼은 aib 1.14.0이 필요하고, 옛 aib에서는 누르면 "aib 1.14.0 이상으로 올리세요"가 뜹니다.

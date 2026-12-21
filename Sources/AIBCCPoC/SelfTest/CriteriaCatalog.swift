@@ -178,6 +178,7 @@ enum CriteriaCatalog {
         .init(id: "RC-02", title: "규칙 후보: 적용 조건 없음 경고(aib 1.12 no_condition)", blocking: false, requires: ["RC-02a"]),
         .init(id: "TA-01", title: "템플릿 점검(aib 1.13 barracks audit): 빈 곳 → 고치는 화면·정비 항목·에이전트 요청 · 확인 명령(check) 폼·새 배럭 후보", blocking: false, requires: ["TA-01a", "TA-01b"]),
         .init(id: "CR-01", title: "바깥 판정(aib 1.14 check run): aib가 적은 Check만 '· aib' 칩 · 실행 기록·출력 끝 · 확인 명령 실행 버튼 · 점검의 aib가 돌림", blocking: false, requires: ["CR-01a"]),
+        .init(id: "DP-01", title: "깊게 시작(aib 1.15 deepen, 실험 E5): 첫 요청 = 명시 호출, 스킬 없는 배럭은 막음, 학습 모드는 그대로", blocking: false, requires: ["DP-01a"]),
     ]
 
     /// Reproduction suites for observations that never became bugs (run

@@ -36,6 +36,8 @@ struct AgentBar: View {
                 .help("aib council")
             Button { workspace.isLearningSheetPresented = true } label: { Label("학습 모드", systemImage: "graduationcap") }
                 .help("학습 모드 — 정답 대신 질문으로 가르치는 에이전트를 새 칸에 시작")
+            Button { workspace.isDeepenSheetPresented = true } label: { Label("깊게", systemImage: StarterSkill.deepen.symbol) }
+                .help("깊게 — 요청을 더 깊은 버전으로 다시 써서 제안하는 에이전트를 새 칸에 시작(aib 1.15 deepen, 실험)")
             Divider().frame(height: 14)
             Toggle("skip-permissions", isOn: approval == .all ? .constant(false) : $skipPermissions)
                 .toggleStyle(.checkbox)

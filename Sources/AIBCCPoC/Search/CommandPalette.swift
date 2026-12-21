@@ -120,6 +120,9 @@ enum PaletteCommands {
             .init(id: "learning", title: "학습 모드 시작", detail: "⌘⇧L · aib start + learning-mode", symbol: "graduationcap", section: "aib") {
                 workspace.isLearningSheetPresented = true
             },
+            .init(id: "deepen", title: "깊게 시작", detail: "aib start + deepen · 더 깊은 버전을 제안받고 고른 뒤 진행", symbol: StarterSkill.deepen.symbol, section: "aib") {
+                workspace.isDeepenSheetPresented = true
+            },
             .init(id: "aib-status", title: "aib status", detail: "현재 배럭 상태", symbol: "info.circle", section: "aib",
                   run: pane("aib status", "aib status")),
             .init(id: "aib-sync", title: "aib sync", detail: "dry-run 후 Enter로 적용", symbol: "arrow.triangle.2.circlepath", section: "aib",
