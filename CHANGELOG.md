@@ -25,7 +25,8 @@ aib [1.13.0](https://github.com/ai-barracks/ai-barracks/releases/tag/v1.13.0)과
   - GT-03a: 실제 git으로 저장소 만들기. 커밋 없음, 두 번째 시도와 다른 저장소 안에서는 거부, 한국어 로캘에서도 판정합니다.
   - 고친 검사: BS-01a에 1.13 init 미리보기의 git, MT-01d에 배럭별 점검 결과 보관, YM-01b에 옛 agent.yaml의 check 키 없음을 넣었습니다.
   - JSON 예시는 aib 1.13.0의 실제 출력입니다(1.9로 만든 배럭).
-- **확인 범위**: Linux Swift 6.2로 Foundation만 쓰는 부분(TA-01a·TA-01b, BS-01a·RC-01a·AP-01a·DC-02a·HS-05a·HS-06a)을 macOS 전용 코드 자리에 대역을 두고 실행해 통과했습니다. SwiftUI 화면(템플릿 점검 패널, agent.yaml 칸, 배럭 추가 시트의 후보·설정 세션)의 빌드와 모습, 실제 aib로 도는 MT-01d·GT-03a는 맥 빌드에서 확인합니다. 출시 빌드 검증 결과는 [docs/RELEASE.md](docs/RELEASE.md)에 있습니다.
+- **macOS 빌드 CI**(`.github/workflows/build.yml`): push와 PR마다 `macos-latest` 러너에서 `swift build --product AIBCCPoC`로 컴파일합니다. 지금까지는 맥에서 빌드해야 SwiftUI 오류를 알 수 있었습니다. 서명·패키징·자체 검사는 하지 않으므로 출시 검증(docs/RELEASE.md)을 대신하지 않습니다.
+- **확인 범위**: Linux Swift 6.2로 Foundation만 쓰는 부분(TA-01a·TA-01b, BS-01a·RC-01a·AP-01a·DC-02a·HS-05a·HS-06a)을 macOS 전용 코드 자리에 대역을 두고 실행해 통과했습니다. SwiftUI 화면(템플릿 점검 패널, agent.yaml 칸, 배럭 추가 시트의 후보·설정 세션)은 아래 macOS CI에서 컴파일이 통과했습니다(Xcode 26.6, Swift 6.3.3, 2.9에서 새로 생긴 경고 없음). 화면 모습, 전체 자체 검사, 실제 aib로 도는 MT-01d·GT-03a는 맥 빌드에서 확인합니다. 출시 빌드 검증 결과는 [docs/RELEASE.md](docs/RELEASE.md)에 있습니다.
 
 ## [2.8.0] - 2026-12-16
 
