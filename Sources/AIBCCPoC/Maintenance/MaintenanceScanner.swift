@@ -27,7 +27,7 @@ struct MaintenanceScan: Sendable {
 enum MaintenanceScanner {
     static func scan(barrack: Barrack) async -> MaintenanceScan {
         let path = barrack.path
-        async let verify = run("aib sessions verify --quiet", in: path)
+        async let verify = run(sealCommand, in: path)
         async let clean = run("aib sessions clean --dry-run", in: path)
         async let gc = run("aib sessions gc --dry-run", in: path)
         async let lint = run("aib wiki lint", in: path)
@@ -54,7 +54,7 @@ enum MaintenanceScanner {
                       growthMissing: Bool = false, candidates: String = "", audit: BarrackAudit? = nil) -> [MaintenanceItem] {
         let quoted = AgentLauncher.shellQuote(path)
         var items: [MaintenanceItem] = []
-        let changed = lines(verify)
+        let changed = sealProblems(verify)
         if !changed.isEmpty {
             items.append(.init(kind: .seal, title: "봉인 후 바뀐 세션 기록", count: changed.count, details: changed,
                                command: "aib sessions verify"))
@@ -156,6 +156,19 @@ enum ProcessOutput {
 }
 
 extension MaintenanceScanner {
+    /// The seal check. Without `--quiet`: aib's `--quiet` prints nothing and
+    /// answers by exit code alone, so reading its output found no changed
+    /// session even when there was one.
+    static let sealCommand = "aib sessions verify"
+
+    /// `aib sessions verify` prints one `<modified|deleted|invalid> <id>` line
+    /// per problem. `run` gives stdout and stderr together, so the "[OK] …"
+    /// line and the review hints after a problem are there too; only the
+    /// problem lines count.
+    static func sealProblems(_ output: String) -> [String] {
+        lines(output).filter { $0.range(of: #"^(modified|deleted|invalid) [A-Za-z0-9._-]+$"#, options: .regularExpression) != nil }
+    }
+
     static func lines(_ output: String) -> [String] {
         output.replacingOccurrences(of: "\u{1B}\\[[0-9;]*m", with: "", options: .regularExpression)
             .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
