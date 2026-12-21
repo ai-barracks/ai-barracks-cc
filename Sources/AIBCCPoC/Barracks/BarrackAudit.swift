@@ -30,13 +30,15 @@ struct BarrackAudit: Decodable, Equatable, Sendable {
         var sessions: Int?
         var done: Int?
         var check: Int?
+        /// aib 1.14: Check lines aib wrote from `aib check run`.
+        var ran: Int?
         var modified: [String]?
         var policy: String?
         var state: String?
         var message: String?
         var isDefault: Bool?
         enum CodingKeys: String, CodingKey {
-            case files, candidates, value, count, lines, bytes, max, oldest, topics, sessions, done, check, modified, policy, state, message
+            case files, candidates, value, count, lines, bytes, max, oldest, topics, sessions, done, check, ran, modified, policy, state, message
             case isDefault = "default"
         }
     }
@@ -89,6 +91,7 @@ struct BarrackAudit: Decodable, Equatable, Sendable {
             case "growth_policy" where state == "info": "사용자가 직접 쓴 정책"
             case "git" where state == "info": detail.message ?? detail.state
             case "done_check": "끝난 세션 \(detail.sessions ?? 0)개 중 Done \(detail.done ?? 0) · Check 결과 \(detail.check ?? 0)"
+                + (detail.ran.map { " · aib가 돌림 \($0)" } ?? "")
             default: nil
             }
         }

@@ -300,6 +300,15 @@ enum AppConstants {
         static let timeout: TimeInterval = 330
     }
 
+    enum CheckRun {
+        /// `aib check run --timeout`: aib ends the check command and its
+        /// children first and keeps the record (aib 1.14 default is 600 s).
+        static let aibTimeout = 600
+        /// The app's limit on aib itself: aib's limit, its TERM→KILL grace,
+        /// and a slow login shell.
+        static let timeout: TimeInterval = 660
+    }
+
     enum Handoff {
         /// `aib handoff` preview/write (perl search over the barrack): a
         /// stuck shell must not keep the sheet loading forever.

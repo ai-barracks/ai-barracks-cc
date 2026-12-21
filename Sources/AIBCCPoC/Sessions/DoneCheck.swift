@@ -38,6 +38,9 @@ struct DoneCheck: Equatable, Sendable {
     let result: Result?
     /// What follows the result word: the reason or the evidence.
     let evidence: String?
+    /// The whole Check value, as aib reads it (aib 1.14 compares it with the
+    /// line `aib check run` wrote).
+    var raw: String? = nil
 
     /// Nothing written yet (a new session, or one from before aib 1.8.0).
     var isEmpty: Bool { done == nil && method == nil && result == nil }
@@ -49,11 +52,11 @@ struct DoneCheck: Equatable, Sendable {
             return DoneCheck(done: done, method: nil, result: nil, evidence: nil)
         }
         guard let arrow = check.range(of: "→", options: .backwards) else {
-            return DoneCheck(done: done, method: check, result: nil, evidence: nil)
+            return DoneCheck(done: done, method: check, result: nil, evidence: nil, raw: check)
         }
         let method = shown(String(check[..<arrow.lowerBound]))
         guard let after = shown(String(check[arrow.upperBound...])) else {
-            return DoneCheck(done: done, method: method, result: nil, evidence: nil)
+            return DoneCheck(done: done, method: method, result: nil, evidence: nil, raw: check)
         }
         let result = Result.parse(after)
         var evidence: String?
@@ -61,7 +64,7 @@ struct DoneCheck: Equatable, Sendable {
             let rest = after.dropFirst(result.word.count).trimmingCharacters(in: CharacterSet(charactersIn: " \t:：-—"))
             evidence = rest.isEmpty ? nil : rest
         }
-        return DoneCheck(done: done, method: method, result: result, evidence: evidence)
+        return DoneCheck(done: done, method: method, result: result, evidence: evidence, raw: check)
     }
 
     /// What the chips say. `ended`: the session is over, so a missing
@@ -70,8 +73,10 @@ struct DoneCheck: Equatable, Sendable {
     /// only "Check 전".
     enum Tone: Equatable, Sendable { case passed, failed, attention, neutral, pending }
 
-    func label(ended: Bool) -> String {
-        if let result { return "Check \(result.word)" }
+    /// `run`: aib 1.14's record for this session; when the Check line is the
+    /// one aib wrote, the chip says aib judged it.
+    func label(ended: Bool, run: CheckRun? = nil) -> String {
+        if let result { return "Check \(result.word)" + (run?.wrote(self) == true ? " · aib" : "") }
         return ended ? "Check 없음" : "Check 전"
     }
 
@@ -85,7 +90,8 @@ struct DoneCheck: Equatable, Sendable {
         }
     }
 
-    func help(ended: Bool) -> String {
+    func help(ended: Bool, run: CheckRun? = nil) -> String {
+        if result != nil, let run, run.wrote(self) { return run.help }
         var lines: [String] = []
         if let method { lines.append("확인 방법: \(method)") }
         if let evidence { lines.append("근거: \(evidence)") }
@@ -93,7 +99,10 @@ struct DoneCheck: Equatable, Sendable {
             lines.append(ended ? "끝난 세션인데 Check 결과가 없습니다(aib 종료 검사 경고)."
                                : "끝낼 때 '→ 통과|실패|생략: 사유|미실시'로 결과를 적습니다.")
         } else {
-            lines.append("에이전트가 적은 결과입니다.")
+            lines.append("에이전트가 적은 결과입니다(자기 신고).")
+        }
+        if let run, !run.wrote(self) {
+            lines.append("aib 실행 기록은 따로 있습니다: `\(run.command)` \(run.result.rawValue) · \(run.summary).")
         }
         return lines.joined(separator: "\n")
     }
