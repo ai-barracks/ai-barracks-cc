@@ -21,7 +21,38 @@ struct CrossCheck: Decodable, Equatable, Sendable {
     let done: String?
     let check: String?
     let status: String?
-    enum CodingKeys: String, CodingKey { case schema, by, model, at, verdict, summary, gaps, done, check, status, sessionID = "session_id" }
+    /// aib 1.16.1: the check run the record included when it was read.
+    /// `.some(nil)`: there was none; `nil`: an older aib, which did not say.
+    let run: Run??
+
+    struct Run: Decodable, Equatable, Sendable {
+        let at: String?
+        let command: String
+        let result: CheckRun.Outcome
+        let exit: Int?
+        let seconds: Double
+        func isSame(_ other: CheckRun) -> Bool {
+            at == other.at && command == other.command && result == other.result && exit == other.exit && seconds == other.seconds
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case schema, by, model, at, verdict, summary, gaps, done, check, status, run, sessionID = "session_id" }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decode(Int.self, forKey: .schema)
+        sessionID = try c.decode(String.self, forKey: .sessionID)
+        by = try c.decode(String.self, forKey: .by)
+        model = try c.decode(String.self, forKey: .model)
+        at = try c.decode(String.self, forKey: .at)
+        verdict = try c.decode(Verdict.self, forKey: .verdict)
+        summary = try c.decode(String.self, forKey: .summary)
+        gaps = try c.decode([String].self, forKey: .gaps)
+        done = try c.decodeIfPresent(String.self, forKey: .done)
+        check = try c.decodeIfPresent(String.self, forKey: .check)
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+        run = c.contains(.run) ? .some(try c.decodeIfPresent(Run.self, forKey: .run)) : nil
+    }
 
     static let directory = "sessions/.checks"
     static let maxBytes = 64 * 1024
@@ -42,9 +73,11 @@ struct CrossCheck: Decodable, Equatable, Sendable {
                 + ["기록만 읽은 판정입니다 — 작업을 다시 실행하지 않았습니다."]).joined(separator: "\n")
     }
 
-    /// The record moved on since it was read: Done or Check rewritten, or a
-    /// session read while active has ended since. The verdict is then old news.
-    func isStale(recordText: String) -> Bool {
+    /// The record moved on since it was read: Done or Check rewritten, a
+    /// session read while active has ended since, or aib ran the check command
+    /// again (`current`: its newest run). The verdict is then old news.
+    func isStale(recordText: String, run current: CheckRun? = nil) -> Bool {
+        if let current, ranSince(current) { return true }
         let header = DoneCheck.headerLines(recordText)
         func now(_ name: String) -> String {
             (DoneCheck.field(name, in: header) ?? "").trimmingCharacters(in: .whitespaces)
@@ -54,6 +87,16 @@ struct CrossCheck: Decodable, Equatable, Sendable {
         }
         let endedSince = status?.trimmingCharacters(in: .whitespaces) == "active" && now("Status") != "active"
         return moved(done, "Done") || moved(check, "Check") || endedSince
+    }
+
+    private func ranSince(_ current: CheckRun) -> Bool {
+        switch run {
+        case .some(.some(let read)): !read.isSame(current)
+        case .some(.none): true
+        // aib 1.12–1.16.0: both times are "yyyy-MM-ddTHH:mm" in local time.
+        // In the same minute the order is unknown: ask again.
+        case .none: (current.at ?? "") >= at
+        }
     }
 
     /// The same session-ID shape aib accepts (no path parts).

@@ -100,12 +100,11 @@ struct HandoffSheet: View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
             Text("이전 세션 요약").font(Tokens.Font.bodyMedium)
             if !s.task.isEmpty { Text("Task: \(s.task)").font(Tokens.Font.body).textSelection(.enabled) }
-            ForEach([("최근 Log", s.log), ("Decisions", s.decisions), ("Blockers", s.blockers), ("Retries", s.retries)], id: \.0) { title, items in
-                if !items.isEmpty {
-                    Text(title).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
-                    ForEach(Array(items.enumerated()), id: \.offset) { Text("· \($0.element)").font(Tokens.Font.meta).lineLimit(2) }
-                }
+            ForEach(s.rows) { row in
+                Text(row.title).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+                ForEach(Array(row.items.enumerated()), id: \.offset) { Text("· \($0.element)").font(Tokens.Font.meta).lineLimit(2).help($0.element) }
             }
+            Text("이전 세션에서 받은 승인은 이번 세션의 승인이 아닙니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
         }
     }
 

@@ -25,7 +25,7 @@ struct DoneCheckChips: View {
     }
 
     private var color: Color {
-        switch check.tone(ended: ended) {
+        switch check.tone(ended: ended, run: run) {
         case .passed: Tokens.green
         case .failed: Tokens.red
         case .attention: Tokens.orange

@@ -106,7 +106,28 @@ enum AgentTeamTests {
         if let noFields = AibJSON.parse(old, as: CrossCheck.self) {
             if noFields.isStale(recordText: record(done: "x", check: "y", status: "completed")) { failures.append("no fields stale") }
         } else { failures.append("no fields decode") }
-        return result("XC-01c", "교차 확인 신선도: 판정 뒤 Done·Check가 바뀌었거나 진행 중에 본 세션이 끝났으면 '다시 필요'", failures, start)
+        // A check run after the verdict (2.12 kept "교차 확인 충족" beside a newer failure).
+        let same = record(done: "d", check: "c → 통과", status: "completed")
+        func run(_ at: String, _ result: String = "pass", _ seconds: String = "1.5") -> CheckRun? {
+            AibJSON.parse(#"{"schema":1,"session_id":"s","command":"make t","source":"argument","result":"\#(result)","exit":\#(result == "pass" ? 0 : 1),"seconds":\#(seconds),"timeout":600,"at":"\#(at)","tail":"","check_line":null}"#, as: CheckRun.self)
+        }
+        // aib 1.16.1 names the run it read (null: none).
+        let seen = verify112.replacingOccurrences(of: #""check":"c → 통과""#, with: #""check":"c → 통과","run":{"at":"2026-12-16T10:00","command":"make t","result":"pass","exit":0,"seconds":1.5}"#)
+        let none = verify112.replacingOccurrences(of: #""check":"c → 통과""#, with: #""check":"c → 통과","run":null"#)
+        guard let withRun = AibJSON.parse(seen, as: CrossCheck.self), let withNone = AibJSON.parse(none, as: CrossCheck.self),
+              let before = AibJSON.parse(verify112, as: CrossCheck.self),
+              let r1 = run("2026-12-16T10:00"), let r1Failed = run("2026-12-16T10:00", "fail"), let r2 = run("2026-12-16T10:00", "pass", "9.0"),
+              let later = run("2099-01-01T00:00", "fail"), let earlier = run("2000-01-01T00:00"), let sameMinute = run(before.at, "fail") else {
+            return result("XC-01c", "stale", failures + ["run decode"], start)
+        }
+        if withRun.isStale(recordText: same, run: r1) { failures.append("the run it read is stale") }
+        if !withRun.isStale(recordText: same, run: r1Failed) || !withRun.isStale(recordText: same, run: r2) { failures.append("another run in the same minute") }
+        if withRun.isStale(recordText: same, run: nil) { failures.append("the run record is gone") }
+        if !withNone.isStale(recordText: same, run: earlier) || withNone.isStale(recordText: same, run: nil) { failures.append("read without a run") }
+        // aib 1.12–1.16.0 did not say: go by the time.
+        if !before.isStale(recordText: same, run: sameMinute) { failures.append("an old answer in the run's own minute: the order is unknown") }
+        if !before.isStale(recordText: same, run: later) || before.isStale(recordText: same, run: earlier) || before.isStale(recordText: same) { failures.append("old answers by time") }
+        return result("XC-01c", "교차 확인 신선도: 판정 뒤 Done·Check가 바뀌었거나, 진행 중에 본 세션이 끝났거나, 확인 명령을 다시 돌렸으면 '다시 필요'", failures, start)
     }
 
     /// AM-01a: the agent list's model line, and config.toml's top-level model.
