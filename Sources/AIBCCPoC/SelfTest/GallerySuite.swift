@@ -96,8 +96,31 @@ struct GallerySuite {
         workspace.destination = .history
         await harness.pause(.seconds(2))
         if let image = await harness.requestCapture(label: "gallery-history") { captures.append(image.lastPathComponent) }
+        captures += await startSheets()
         workspace.destination = .sessions
         return [.make("GL-01", "화면 갤러리 \(captures.count)장 — 육안 검토", status: .unverified,
                       evidence: ["captures": captures.joined(separator: ", ")], startedAt: start)]
+    }
+
+    /// The sheets that start an agent (2.12: the same options in both), each in
+    /// a window of its own. Nothing is started.
+    private func startSheets() async -> [String] {
+        let workspace = harness.workspace
+        var captures: [String] = []
+        func capture(_ label: String, _ size: NSSize, _ view: some View) async {
+            let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 120, y: 120), size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: view.background(Tokens.work))
+            window.orderFront(nil)
+            await harness.pause(.seconds(4))  // Continue reads its evidence from aib
+            if let image = await harness.requestCapture(label: label, of: window) { captures.append(image.lastPathComponent) }
+            window.close()
+        }
+        await capture("gallery-new-agent", NSSize(width: 420, height: 340), NewAgentSheet(workspace: workspace))
+        if let barrack = workspace.selectedBarrack, let session = SessionRecords.list(barrackPath: barrack.path).first {
+            await capture("gallery-continue", NSSize(width: AppConstants.Handoff.sheetWidth, height: AppConstants.Handoff.sheetHeight),
+                          HandoffSheet(workspace: workspace, target: HandoffTarget(sessionID: session.id, client: "claude"), barrack: barrack.path))
+        }
+        return captures
     }
 }

@@ -47,6 +47,8 @@ enum AppConstants {
         ]
         /// The Agents bar's skip-permissions checkbox (kept across launches).
         static let skipPermissionsKey = "agentSkipPermissions"
+        /// Its "병렬 에이전트" checkbox (aib 1.16 `aib start --parallel`).
+        static let parallelKey = "agentParallel"
         /// The agent list beside the grid: shown or hidden, and its width.
         static let agentListShownKey = "agentListShown"
         static let agentListWidthKey = "agentListWidth"

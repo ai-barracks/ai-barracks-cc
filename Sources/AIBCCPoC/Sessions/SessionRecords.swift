@@ -211,17 +211,9 @@ enum SessionRecords {
     /// Where a session can be continued (any session, Gemini ones too).
     static var continueClients: [String] { AgentClient.agents.map(\.rawValue) }
 
-    static func continueCommand(client: String, sessionID: String, skipPermissions: Bool = false) -> String {
-        let prompt = "이전 세션 \(sessionID)의 작업을 이어서 진행해주세요. sessions/\(sessionID).md 파일을 읽고 작업을 계속하세요."
-        let start = ["aib", "start", client] + (skipPermissions ? ["--skip-permissions"] : [])
-        return (start + [AgentLauncher.shellQuote(prompt)]).joined(separator: " ")
-    }
-
-    /// Continue from a handoff file (aib 1.7.0 `aib handoff --write`): the
-    /// prompt aib printed, which points the agent at that file first.
-    static func handoffContinueCommand(client: String, prompt: String, skipPermissions: Bool = false) -> String {
-        let start = ["aib", "start", client] + (skipPermissions ? ["--skip-permissions"] : [])
-        return (start + [AgentLauncher.shellQuote(prompt)]).joined(separator: " ")
+    /// Continue without a handoff file: the new agent's first request.
+    static func continuePrompt(sessionID: String) -> String {
+        "이전 세션 \(sessionID)의 작업을 이어서 진행해주세요. sessions/\(sessionID).md 파일을 읽고 작업을 계속하세요."
     }
 
     static func monitorCommand(sessionID: String) -> String {

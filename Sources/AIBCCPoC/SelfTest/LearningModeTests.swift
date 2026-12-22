@@ -66,12 +66,12 @@ enum LearningModeTests {
     /// the request survives it.
     static func codexGuidanceKeepsTask() -> TestResult {
         let start = ContinuousClock.now
-        let request = CodexGuidance(barrackPath: "/t/b", barrackName: "b", task: "$learning-mode Raft")
+        let request = CodexGuidance(barrackPath: "/t/b", barrackName: "b", start: AgentStart(client: .codex, task: "$learning-mode Raft"))
         let plain = CodexGuidance(barrackPath: "/t/b", barrackName: "b")
-        let ok = request.task == "$learning-mode Raft" && plain.task == nil && request != plain
+        let ok = request.start.task == "$learning-mode Raft" && plain.start.task == nil && request != plain
         return .make("LM-01c", "Codex 실행 전 승인 안내 뒤에도 학습 모드 첫 요청 유지",
                      status: ok ? .pass : .fail, cause: .app,
-                     evidence: ["task": request.task ?? "nil"], startedAt: start)
+                     evidence: ["task": request.start.task ?? "nil"], startedAt: start)
     }
 
     /// LM-01b: start only in a barrack that has the skill (aib 1.11+) and with a topic;

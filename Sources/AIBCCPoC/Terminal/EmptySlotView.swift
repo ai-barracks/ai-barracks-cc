@@ -9,6 +9,7 @@ struct EmptySlotView: View {
     /// The whole grid is empty (not one free slot beside others).
     let isOnly: Bool
     @AppStorage(AppConstants.Terminal.skipPermissionsKey) private var skipPermissions = false
+    @AppStorage(AppConstants.Terminal.parallelKey) private var parallel = false
 
     var body: some View {
         VStack(spacing: Tokens.Spacing.m) {
@@ -34,9 +35,10 @@ struct EmptySlotView: View {
 
     @ViewBuilder private var buttons: some View {
         let approval = workspace.selectedApproval
+        let options = LaunchOptions(skipPermissions: skipPermissions, parallel: parallel).allowed(approval: approval, aib: AibUpdate.shared.installed)
         ForEach(AgentClient.agents) { client in
-            Button(client.label) { _ = workspace.launchAgent(client, skipPermissions: skipPermissions) }
-                .help(AgentLauncher.launchHelp(client, skipPermissions: skipPermissions, approval: approval))
+            Button(client.label) { _ = workspace.launchAgent(client, skipPermissions: skipPermissions, parallel: parallel) }
+                .help(AgentLauncher.launchHelp(client, skipPermissions: options.skipPermissions, parallel: options.parallel, approval: approval))
         }
         Button("Terminal") { _ = workspace.launchAgent(.terminal, skipPermissions: false) }
             .help("로그인 셸")

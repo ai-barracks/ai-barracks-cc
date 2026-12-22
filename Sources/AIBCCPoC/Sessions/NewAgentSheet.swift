@@ -5,7 +5,8 @@ struct NewAgentSheet: View {
     let workspace: WorkspaceModel
     @Environment(\.dismiss) private var dismiss
     @State private var client: AgentClient = .claude
-    @State private var skipPermissions = false
+    /// 병렬 에이전트 starts from the Agents bar's checkbox; skip-permissions stays off here.
+    @State private var options = LaunchOptions(parallel: LaunchOptions.saved().parallel)
     @State private var full = false
 
     var body: some View {
@@ -18,26 +19,7 @@ struct NewAgentSheet: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            let approval = workspace.selectedApproval
-            Toggle("권한 확인 건너뛰기 (--skip-permissions)", isOn: approval == .all ? .constant(false) : $skipPermissions)
-                .disabled(client == .terminal || approval == .all)
-                .font(Tokens.Font.body)
-            if workspace.selectedBarrack != nil && client != .terminal {
-                HStack(spacing: Tokens.Spacing.s) {
-                    ApprovalBadge(approval: approval)
-                    if approval == .all {
-                        Text(client == .claude ? "plan mode로 시작" : "Codex: 안내만 가능")
-                            .font(Tokens.Font.meta).foregroundStyle(client == .claude ? Tokens.textSecondary : Tokens.orange)
-                    }
-                }
-            }
-            if ProviderProfiles.clients.contains(client) {
-                HStack(spacing: Tokens.Spacing.s) {
-                    Text("모델: \(ProviderProfiles.summary(ProviderProfiles.load(client)))")
-                        .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
-                    SettingsLink { Text("설정에서 변경") }.font(Tokens.Font.meta).buttonStyle(.link)
-                }
-            }
+            LaunchOptionsView(client: client, approval: workspace.selectedBarrack == nil ? nil : workspace.selectedApproval, options: $options)
             if full {
                 Text("터미널 4개가 모두 사용 중입니다. pane 하나를 닫거나 다른 배럭에서 시작하세요.")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.orange)
@@ -48,7 +30,7 @@ struct NewAgentSheet: View {
                 Button("시작") {
                     // Waiting for "leave the open edit?" is not a full grid.
                     // Waiting for Codex's "guidance only" answer is not a full grid either.
-                    if workspace.launchAgent(client, skipPermissions: skipPermissions) != nil || workspace.isConfirmingNavigation
+                    if workspace.launchAgent(client, skipPermissions: options.skipPermissions, parallel: options.parallel) != nil || workspace.isConfirmingNavigation
                         || workspace.codexGuidance != nil {
                         dismiss()
                     } else {

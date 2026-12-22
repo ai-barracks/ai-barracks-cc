@@ -12,19 +12,23 @@ extension WorkspaceModel {
     /// (`codexGuidance`, asked once per barrack) and this returns nil.
     /// `task` is the agent's first request (learning mode: the explicit skill call).
     @discardableResult
-    func launchAgent(_ client: AgentClient, skipPermissions requested: Bool, task: String? = nil) -> TerminalPane? {
+    func launchAgent(_ client: AgentClient, skipPermissions: Bool, parallel: Bool = false, task: String? = nil) -> TerminalPane? {
+        launch(AgentStart(client: client, options: LaunchOptions(skipPermissions: skipPermissions, parallel: parallel), task: task))
+    }
+
+    @discardableResult
+    func launch(_ requested: AgentStart) -> TerminalPane? {
+        let client = requested.client
         guard AgentClient.launchable.contains(client) else { return nil }
         let approval = selectedApproval
-        let skipPermissions = requested && approval != .all
+        let start = requested.allowed(approval: approval, aib: AibUpdate.shared.installed)
         if client == .codex, approval == .all, let barrack = selectedBarrack, !CodexGuidance.acknowledged(barrack.path) {
-            codexGuidance = CodexGuidance(barrackPath: barrack.path, barrackName: barrack.name, task: task)
+            codexGuidance = CodexGuidance(barrackPath: barrack.path, barrackName: barrack.name, start: start)
             return nil
         }
         let profile = ProviderProfiles.load(client)
-        let pane = openPane(title: client.label,
-                            command: AgentLauncher.command(for: client, skipPermissions: skipPermissions, profile: profile, task: task),
-                            userCommand: AgentLauncher.start(client, skipPermissions: skipPermissions, profile: profile, task: task),
-                            agent: client == .terminal ? nil : client)
+        let pane = openPane(title: start.title ?? client.label, command: start.command(profile: profile),
+                            userCommand: start.line(profile: profile), agent: client == .terminal ? nil : client)
         if client == .codex, let pane, let barrack = selectedBarrackID { watchCodexHooks(pane, in: barrack) }
         let codexConfigModel = AgentModel.usesCodexConfig(client: client, profile: profile) ? AgentModel.codexConfigModel() : nil
         pane?.modelLabel = AgentModel.label(client: client, profile: profile, codexConfigModel: codexConfigModel)
@@ -76,7 +80,7 @@ extension WorkspaceModel {
         codexGuidance = nil
         CodexGuidance.acknowledge(request.barrackPath)
         guard selectedBarrack?.path == request.barrackPath else { return }
-        _ = launchAgent(.codex, skipPermissions: false, task: request.task)
+        _ = launch(request.start)
     }
 }
 
@@ -99,8 +103,8 @@ final class ApprovalCache {
 struct CodexGuidance: Identifiable, Equatable {
     let barrackPath: String
     let barrackName: String
-    /// The first request to start Codex with once the user confirms (learning mode).
-    var task: String? = nil
+    /// What to start once the user confirms.
+    var start = AgentStart(client: .codex)
     var id: String { barrackPath }
 
     static let key = "codexGuidanceAcknowledged"

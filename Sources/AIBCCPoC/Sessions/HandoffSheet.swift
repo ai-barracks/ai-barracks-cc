@@ -5,6 +5,8 @@ struct HandoffTarget: Identifiable, Equatable {
     let sessionID: String
     let client: String
     var id: String { sessionID + "|" + client }
+    /// nil: a client the app no longer starts (Gemini).
+    var agent: AgentClient? { AgentClient(rawValue: client).flatMap { AgentClient.agents.contains($0) ? $0 : nil } }
 }
 
 /// History › Continue (aib 1.7.0+): the previous session's summary and the
@@ -38,6 +40,8 @@ struct HandoffSheet: View {
     @State private var note: String?
     @State private var generation = 0
     @State private var starting = false
+    /// Starts from the Agents bar's checkboxes; a change here is for this start only.
+    @State private var options = LaunchOptions.saved()
     /// Set when the sheet closes: a write still in flight must not start an agent.
     @State private var closed = false
     /// The choice is logged once per sheet (experiment E1, docs/EXPERIMENTS.md).
@@ -48,6 +52,10 @@ struct HandoffSheet: View {
             Text("이어가기: \(target.client)").font(Tokens.Font.title)
             Text(target.sessionID).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
             content
+            if let agent = target.agent {
+                LaunchOptionsView(client: agent, approval: ApprovalCache.shared.approval(barrackPath: barrack), options: $options)
+                    .disabled(starting)
+            }
             footer
         }
         .padding(Tokens.Spacing.l)
@@ -82,6 +90,7 @@ struct HandoffSheet: View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
             Text(message).foregroundStyle(Tokens.textSecondary)
             Text("기존 방식은 이전 세션 파일 전체를 에이전트가 읽게 합니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+            if let note { Text(note).font(Tokens.Font.meta).foregroundStyle(Tokens.orange) }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -210,6 +219,7 @@ struct HandoffSheet: View {
         starting = true
         defer { starting = false }
         let mine = generation
+        let shown = shownOptions  // as the checkboxes read at the click, not after the write
         let order = preview.groups.flatMap(\.items).map(\.id).filter { picked.contains($0) }
         let result = await HandoffClient.write(sessionID: target.sessionID, previewID: preview.previewID,
                                                picked: order, added: added, in: barrack, runner: runner)
@@ -217,9 +227,7 @@ struct HandoffSheet: View {
         switch result {
         case let .success(written):
             record(.handoff)
-            _ = workspace.runInPane(title: "continue", command: SessionRecords.handoffContinueCommand(client: target.client, prompt: written.prompt),
-                                    directory: barrack)
-            dismiss()
+            launch(prompt: written.prompt, options: shown)
         case .failure(.stale):
             note = "근거가 바뀌었습니다. 다시 불러옵니다."
             await load(query: query)
@@ -230,8 +238,23 @@ struct HandoffSheet: View {
 
     private func startLegacy() {
         record(.legacy)
-        _ = workspace.runInPane(title: "continue", command: SessionRecords.continueCommand(client: target.client, sessionID: target.sessionID),
-                                directory: barrack)
+        launch(prompt: SessionRecords.continuePrompt(sessionID: target.sessionID), options: shownOptions)
+    }
+
+    /// The same start as New Agent: model profile, checkboxes, approval policy.
+    /// (Before 2.12 Continue built its own command, without any of them.)
+    private func launch(prompt: String, options: LaunchOptions) {
+        // The agent starts in the selected barrack; the session is this one's.
+        guard workspace.selectedBarrack?.path == barrack else {
+            note = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
+            return
+        }
+        if let start = AgentStart.continuing(target, prompt: prompt, options: options) { _ = workspace.launch(start) }
         dismiss()
+    }
+
+    /// A checkbox that is off because it cannot apply counts as off.
+    private var shownOptions: LaunchOptions {
+        options.allowed(approval: ApprovalCache.shared.approval(barrackPath: barrack), aib: AibUpdate.shared.installed)
     }
 }

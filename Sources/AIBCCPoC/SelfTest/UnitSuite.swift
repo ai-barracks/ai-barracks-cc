@@ -767,7 +767,7 @@ struct UnitSuite {
 
     private func sessionCommands() -> TestResult {
         let start = ContinuousClock.now
-        let resume = SessionRecords.continueCommand(client: "codex", sessionID: "claude-1")
+        let resume = AgentLauncher.start(.codex, skipPermissions: false, task: SessionRecords.continuePrompt(sessionID: "claude-1")) ?? ""
         let expected = "aib start codex '이전 세션 claude-1의 작업을 이어서 진행해주세요. sessions/claude-1.md 파일을 읽고 작업을 계속하세요.'"
         let monitor = SessionRecords.monitorCommand(sessionID: "claude-1")
         let ok = resume == expected && monitor.contains("tail -30 'sessions/claude-1.md'") && monitor.contains("sleep 3")
