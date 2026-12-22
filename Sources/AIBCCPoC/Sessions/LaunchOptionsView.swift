@@ -21,7 +21,8 @@ struct ParallelToggle: View {
 /// the barrack's approval policy and the model the agent starts with.
 struct LaunchOptionsView: View {
     let client: AgentClient
-    let approval: Approval
+    /// nil: no barrack is selected yet.
+    let approval: Approval?
     @Binding var options: LaunchOptions
 
     var body: some View {
@@ -48,7 +49,7 @@ struct LaunchOptionsView: View {
     }
 
     @ViewBuilder private var notes: some View {
-        if client != .terminal {
+        if client != .terminal, let approval {
             HStack(spacing: Tokens.Spacing.s) {
                 ApprovalBadge(approval: approval)
                 if approval == .all {

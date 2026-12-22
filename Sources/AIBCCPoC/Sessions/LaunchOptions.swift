@@ -24,6 +24,36 @@ struct LaunchOptions: Equatable, Sendable {
     }
 }
 
+/// One agent start as the user asked for it. New Agent, Continue and the Codex
+/// guidance question all hand this over whole, so no option is lost on the way.
+struct AgentStart: Equatable, Sendable {
+    let client: AgentClient
+    var options = LaunchOptions()
+    /// The agent's first request.
+    var task: String? = nil
+    /// The pane's title; nil: the client's name.
+    var title: String? = nil
+
+    /// History › Continue. nil: a client the app no longer starts (Gemini).
+    static func continuing(_ target: HandoffTarget, prompt: String, options: LaunchOptions) -> AgentStart? {
+        target.agent.map { AgentStart(client: $0, options: options, task: prompt, title: "continue") }
+    }
+
+    func allowed(approval: Approval, aib: ReleaseVersion?) -> AgentStart {
+        AgentStart(client: client, options: options.allowed(approval: approval, aib: aib), task: task, title: title)
+    }
+
+    /// The `aib start …` line; nil for a plain shell.
+    func line(profile: ProviderProfile) -> String? {
+        AgentLauncher.start(client, skipPermissions: options.skipPermissions, parallel: options.parallel, profile: profile, task: task)
+    }
+
+    /// `line` as the pane runs it.
+    func command(profile: ProviderProfile) -> String? {
+        AgentLauncher.command(for: client, skipPermissions: options.skipPermissions, parallel: options.parallel, profile: profile, task: task)
+    }
+}
+
 /// "병렬 에이전트" (aib 1.16.0 `aib start --parallel`).
 enum ParallelAgents {
     static let minimumAib = "1.16.0"

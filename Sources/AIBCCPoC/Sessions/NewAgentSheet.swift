@@ -19,7 +19,7 @@ struct NewAgentSheet: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            LaunchOptionsView(client: client, approval: workspace.selectedApproval, options: $options)
+            LaunchOptionsView(client: client, approval: workspace.selectedBarrack == nil ? nil : workspace.selectedApproval, options: $options)
             if full {
                 Text("터미널 4개가 모두 사용 중입니다. pane 하나를 닫거나 다른 배럭에서 시작하세요.")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.orange)

@@ -17,7 +17,7 @@ enum ParallelAgentsTests {
                "aib start codex --skip-permissions --parallel '--model' 'm' '--effort' 'high' ''\\''a'\\'' 해줘'")
         expect(AgentLauncher.start(.claude, skipPermissions: false), "aib start claude")
         expect(AgentLauncher.command(for: .claude, skipPermissions: false, parallel: true),
-               "/bin/zsh -lc 'aib start claude --parallel; exec /bin/zsh -l'")
+               "/bin/zsh -lc " + AgentLauncher.shellQuote(UserShell.pathPrefix + "aib start claude --parallel; exec /bin/zsh -l"))
         if AgentLauncher.start(.terminal, skipPermissions: false, parallel: true) != nil { failures.append("a shell took --parallel") }
         expect(AgentLauncher.launchHelp(.claude, skipPermissions: true, parallel: true, approval: .risky),
                "aib start claude --skip-permissions --parallel")
@@ -53,9 +53,7 @@ enum ParallelAgentsTests {
         if LaunchOptions.saved(defaults) != LaunchOptions() { failures.append("on by default") }
         defaults.set(true, forKey: AppConstants.Terminal.parallelKey)
         if LaunchOptions.saved(defaults) != LaunchOptions(parallel: true) { failures.append("saved choice not read") }
-        let guidance = CodexGuidance(barrackPath: "/t/b", barrackName: "b", task: "x", parallel: true)
-        if !guidance.parallel || CodexGuidance(barrackPath: "/t/b", barrackName: "b").parallel { failures.append("lost over the Codex guidance question") }
-        return result("PA-01b", "병렬 에이전트: aib 1.16 미만·버전 모름이면 보내지 않음 · approval all은 건너뛰기만 끔 · 기본 꺼짐 · Codex 안내 뒤 유지",
+        return result("PA-01b", "병렬 에이전트: aib 1.16 미만·버전 모름이면 보내지 않음 · approval all은 건너뛰기만 끔 · 기본 꺼짐",
                       failures, start)
     }
 
@@ -66,13 +64,23 @@ enum ParallelAgentsTests {
         var failures: [String] = []
         let prompt = SessionRecords.continuePrompt(sessionID: "claude-1")
         if prompt != "이전 세션 claude-1의 작업을 이어서 진행해주세요. sessions/claude-1.md 파일을 읽고 작업을 계속하세요." { failures.append("prompt: \(prompt)") }
-        let line = AgentLauncher.start(.codex, skipPermissions: true, parallel: true, profile: ProviderProfile(model: "m"), task: prompt)
+        // What the sheet hands to WorkspaceModel.launch, and what that runs.
+        let picked = LaunchOptions(skipPermissions: true, parallel: true)
+        let sheet = AgentStart.continuing(HandoffTarget(sessionID: "claude-1", client: "codex"), prompt: prompt, options: picked)
+        let profile = ProviderProfile(model: "m")
+        let line = sheet?.allowed(approval: .risky, aib: ReleaseVersion("1.16.0")).line(profile: profile)
         if line != "aib start codex --skip-permissions --parallel '--model' 'm' '\(prompt)'" { failures.append("line: \(line ?? "nil")") }
+        let strict = sheet?.allowed(approval: .all, aib: ReleaseVersion("1.15.0"))
+        if strict?.line(profile: profile) != "aib start codex '--model' 'm' '\(prompt)'" { failures.append("approval: all, aib 1.15") }
+        // The Codex guidance question keeps the whole start: request, options, pane title.
+        if let strict, CodexGuidance(barrackPath: "/t/b", barrackName: "b", start: strict).start != strict || strict.title != "continue" {
+            failures.append("changed over the Codex guidance question")
+        }
         for client in SessionRecords.continueClients where HandoffTarget(sessionID: "s", client: client).agent?.rawValue != client {
             failures.append("\(client) cannot be started")
         }
-        if HandoffTarget(sessionID: "s", client: "gemini").agent != nil { failures.append("gemini is startable") }
-        return result("PA-01c", "이어하기 시작 명령 = 새 에이전트와 같은 옵션·모델 프로필 + 이전 세션 요청", failures, start)
+        if AgentStart.continuing(HandoffTarget(sessionID: "s", client: "gemini"), prompt: "p", options: picked) != nil { failures.append("gemini is startable") }
+        return result("PA-01c", "이어하기 시작 = 새 에이전트와 같은 옵션·모델 프로필·승인 규칙 + 이전 세션 요청 · Codex 안내 뒤에도 그대로", failures, start)
     }
 
     private static func result(_ id: String, _ title: String, _ failures: [String], _ start: ContinuousClock.Instant) -> TestResult {

@@ -90,6 +90,7 @@ struct HandoffSheet: View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
             Text(message).foregroundStyle(Tokens.textSecondary)
             Text("기존 방식은 이전 세션 파일 전체를 에이전트가 읽게 합니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+            if let note { Text(note).font(Tokens.Font.meta).foregroundStyle(Tokens.orange) }
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -218,6 +219,7 @@ struct HandoffSheet: View {
         starting = true
         defer { starting = false }
         let mine = generation
+        let shown = shownOptions  // as the checkboxes read at the click, not after the write
         let order = preview.groups.flatMap(\.items).map(\.id).filter { picked.contains($0) }
         let result = await HandoffClient.write(sessionID: target.sessionID, previewID: preview.previewID,
                                                picked: order, added: added, in: barrack, runner: runner)
@@ -225,7 +227,7 @@ struct HandoffSheet: View {
         switch result {
         case let .success(written):
             record(.handoff)
-            launch(prompt: written.prompt)
+            launch(prompt: written.prompt, options: shown)
         case .failure(.stale):
             note = "근거가 바뀌었습니다. 다시 불러옵니다."
             await load(query: query)
@@ -236,16 +238,23 @@ struct HandoffSheet: View {
 
     private func startLegacy() {
         record(.legacy)
-        launch(prompt: SessionRecords.continuePrompt(sessionID: target.sessionID))
+        launch(prompt: SessionRecords.continuePrompt(sessionID: target.sessionID), options: shownOptions)
     }
 
     /// The same start as New Agent: model profile, checkboxes, approval policy.
     /// (Before 2.12 Continue built its own command, without any of them.)
-    private func launch(prompt: String) {
-        if let agent = target.agent {
-            _ = workspace.launchAgent(agent, skipPermissions: options.skipPermissions, parallel: options.parallel, task: prompt,
-                                      title: "continue", directory: barrack)
+    private func launch(prompt: String, options: LaunchOptions) {
+        // The agent starts in the selected barrack; the session is this one's.
+        guard workspace.selectedBarrack?.path == barrack else {
+            note = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
+            return
         }
+        if let start = AgentStart.continuing(target, prompt: prompt, options: options) { _ = workspace.launch(start) }
         dismiss()
+    }
+
+    /// A checkbox that is off because it cannot apply counts as off.
+    private var shownOptions: LaunchOptions {
+        options.allowed(approval: ApprovalCache.shared.approval(barrackPath: barrack), aib: AibUpdate.shared.installed)
     }
 }
