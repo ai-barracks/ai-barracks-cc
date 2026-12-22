@@ -24,6 +24,7 @@ final class BoardStore {
     private let run: AibItems.Runner
     private var report: ItemsReport?
     private var canSave = true
+    private var switches = 0
     private var loop: Task<Void, Never>?
 
     init(store: SeenStore = .standard, run: @escaping AibItems.Runner = AibItems.live) {
@@ -47,10 +48,12 @@ final class BoardStore {
         guard !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
-        if itemsOn != true { itemsOn = await AibItems.isOn(run) }
+        let asked = switches
+        let on = await AibItems.isOn(run)
+        if asked == switches { itemsOn = on }   // turned on meanwhile: the older answer does not count
         switch await AibItems.read(run) {
         case let .success(fresh):
-            report = fresh
+            report = fresh.keeping(report)
             barrackCount = fresh.barracks.count
             updatedAt = .now
             phase = .ready
@@ -72,7 +75,7 @@ final class BoardStore {
     }
 
     func turnItemsOn() async {
-        if await AibItems.turnOn(run) { itemsOn = true } else { note = "표식을 켜지 못했습니다. 터미널에서: aib defaults set items on" }
+        if await AibItems.turnOn(run) { switches += 1; itemsOn = true } else { note = "표식을 켜지 못했습니다. 터미널에서: aib defaults set items on" }
     }
 
     private func rebuild() {

@@ -5,11 +5,23 @@ import Foundation
 struct ItemsReport: Decodable, Equatable, Sendable {
     let schema: Int
     let barracks: [BarrackReport]
+
+    /// A barrack that could not be read this time keeps what it had, with the
+    /// error: a question must not vanish because of a failed read.
+    func keeping(_ last: ItemsReport?) -> ItemsReport {
+        guard let last else { return self }
+        let old = Dictionary(last.barracks.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
+        return ItemsReport(schema: schema, barracks: barracks.map { now in
+            guard let error = now.error, let before = old[now.path] else { return now }
+            return BarrackReport(name: now.name, path: now.path, error: error, items: before.items, sessions: before.sessions, issues: before.issues)
+        })
+    }
 }
 
 struct BarrackReport: Decodable, Equatable, Sendable, Identifiable {
     let name, path: String
-    /// Set when this barrack could not be read; the lists are then empty.
+    /// Set when this barrack could not be read; the lists are then what was
+    /// read before, or empty.
     let error: String?
     let items: [Item]
     let sessions: [SessionReport]
@@ -19,6 +31,10 @@ struct BarrackReport: Decodable, Equatable, Sendable, Identifiable {
     struct Issue: Decodable, Equatable, Sendable { let source, reason: String }
 
     enum CodingKeys: String, CodingKey { case name, path, error, items, sessions, issues }
+
+    init(name: String, path: String, error: String?, items: [Item] = [], sessions: [SessionReport] = [], issues: [Issue] = []) {
+        (self.name, self.path, self.error, self.items, self.sessions, self.issues) = (name, path, error, items, sessions, issues)
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

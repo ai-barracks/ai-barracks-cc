@@ -24,12 +24,12 @@ struct ActivitySection: View {
             if isOpen {
                 ForEach(activity) { row in
                     HStack(spacing: Tokens.Spacing.s) {
-                        Circle().fill(color(row.state)).frame(width: 6, height: 6)
+                        Circle().fill(color(row.state)).frame(width: 6, height: 6).accessibilityHidden(true)
                         BarrackTag(name: row.barrack)
                         Text(row.session.task ?? row.session.last?.text ?? row.session.client ?? row.session.id)
                             .font(Tokens.Font.body).foregroundStyle(Tokens.textSecondary).lineLimit(1)
                         Spacer(minLength: Tokens.Spacing.s)
-                        Text(label(row)).font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+                        Text(ActivityLabel.text(row.state, since: row.since, now: now)).font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
                     }
                 }
             }
@@ -52,12 +52,17 @@ struct ActivitySection: View {
         }
     }
 
-    private func label(_ row: Board.Activity) -> String {
-        guard let since = row.since else { return "시각 없음" }
-        switch row.state {
-        case .waiting: return "입력 대기 \(When.span(since: since, now: now))"
-        case .working: return "작업 중"
-        case .quiet: return "\(When.span(since: since, now: now)) 조용함"
+}
+
+/// The state always in words: the dot's color alone says nothing to VoiceOver.
+enum ActivityLabel {
+    static func text(_ state: Board.Activity.State, since: Date?, now: Date) -> String {
+        let name = switch state {
+        case .waiting: "입력 대기"
+        case .working: "작업 중"
+        case .quiet: "조용함"
         }
+        if state == .working { return name }
+        return "\(name) · \(since.map { When.span(since: $0, now: now) } ?? "시각 없음")"
     }
 }

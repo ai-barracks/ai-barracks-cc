@@ -62,11 +62,15 @@ struct BoardContent: View {
     @State var showsOld = false
     @State var showsLooked = false
     @State var showsProblems = false
-    var opened: Set<String> = []
+    @State var opened: Set<String> = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if let note { Label(note, systemImage: "exclamationmark.triangle").font(Tokens.Font.body).foregroundStyle(Tokens.orange).textSelection(.enabled) }
+            ForEach(board.unread) { barrack in
+                Label("\(barrack.barrack) 배럭을 읽지 못했습니다(\(barrack.text)). 전에 읽은 것이 있으면 그대로 둡니다.", systemImage: "exclamationmark.triangle")
+                    .font(Tokens.Font.body).foregroundStyle(Tokens.orange)
+            }
             if itemsOn == false { TurnOnCard(action: onTurnOn) }
             decisions
             changes
@@ -80,7 +84,7 @@ struct BoardContent: View {
     private var decisions: some View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
             SectionTitle(title: "결정할 것", count: board.decisions.count, tint: Tokens.orange)
-            if board.decisions.isEmpty { empty(itemsOn == false ? "에이전트가 아직 질문에 표식을 쓰지 않습니다." : "지금은 없습니다.") }
+            if board.decisions.isEmpty { empty(itemsOn == false ? "에이전트가 아직 질문에 표식을 쓰지 않습니다." : board.unread.isEmpty ? "지금은 없습니다." : "읽은 배럭에는 없습니다.") }
             ForEach(board.decisions) { DecisionRow(decision: $0, now: now) }
             if !board.oldDecisions.isEmpty {
                 fold("2주 넘은 질문 \(board.oldDecisions.count)개", isOpen: $showsOld)
@@ -93,10 +97,10 @@ struct BoardContent: View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.s) {
             SectionTitle(title: "마지막 확인 뒤 달라진 것", count: board.changes.count, tint: Tokens.teal)
             if board.changes.isEmpty { empty("새로 달라진 것이 없습니다.") }
-            ForEach(board.changes) { change in ChangeRow(change: change, now: now, onLooked: { onLooked([change]) }, isOpen: opened.contains(change.id)) }
+            ForEach(board.changes) { change in ChangeRow(change: change, now: now, onLooked: { onLooked([change]) }, isOpen: isOpen(change.id)) }
             if !board.looked.isEmpty {
-                fold("이미 확인한 것 \(board.looked.count)개 (최근 \(TowerInfo.days)일)", isOpen: $showsLooked)
-                if showsLooked { ForEach(board.looked) { ChangeRow(change: $0, now: now) } }
+                fold("그 밖의 최근 \(TowerInfo.days)일 \(board.looked.count)개", isOpen: $showsLooked)
+                if showsLooked { ForEach(board.looked) { ChangeRow(change: $0, now: now, isOpen: isOpen($0.id)) } }
             }
         }
     }
@@ -104,7 +108,7 @@ struct BoardContent: View {
     @ViewBuilder private var problems: some View {
         if !board.problems.isEmpty {
             VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-                fold("읽지 못했거나 이어지지 않는 기록 \(board.problems.count)개", isOpen: $showsProblems)
+                fold("이어지지 않거나 읽지 못한 기록 \(board.problems.count)개", isOpen: $showsProblems)
                 if showsProblems {
                     ForEach(board.problems) { problem in
                         HStack(spacing: Tokens.Spacing.s) {
@@ -115,6 +119,11 @@ struct BoardContent: View {
                 }
             }
         }
+    }
+
+    /// Kept here, not in the row: a row moves between the two lists.
+    private func isOpen(_ id: String) -> Binding<Bool> {
+        Binding(get: { opened.contains(id) }, set: { if $0 { opened.insert(id) } else { opened.remove(id) } })
     }
 
     private func empty(_ text: String) -> some View {

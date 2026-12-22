@@ -6,15 +6,15 @@ struct ChangeRow: View {
     let now: Date
     /// nil: already looked at.
     var onLooked: (() -> Void)?
-    @State var isOpen = false
+    @Binding var isOpen: Bool
 
     var body: some View {
         Card {
             HStack(spacing: Tokens.Spacing.s) {
-                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Tokens.textSecondary).frame(width: 14)
+                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(change.kind == .checkFailed || change.kind == .reviewed ? Tokens.red : Tokens.textSecondary).frame(width: 14)
                     .accessibilityLabel(kind)
                 BarrackTag(name: change.barrack)
-                Text("\(kind) · \(When.label(change.at, now: now)) · \(Origin.agent.label)").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+                Text("\(kind) · \(When.label(change.at, now: now)) · \(change.origin.label)").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
                 Spacer()
                 if let onLooked { QuietButton(title: "확인", symbol: "checkmark", help: "본 것으로 표시합니다. 새 줄이 붙으면 다시 나옵니다", action: onLooked) }
                 Button { isOpen.toggle() } label: { Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.system(size: 11)) }
@@ -23,8 +23,8 @@ struct ChangeRow: View {
             }
             Text(change.title).font(.system(size: 14, weight: .medium)).foregroundStyle(Tokens.textPrimary)
                 .lineLimit(isOpen ? nil : 2).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-            if let latest = change.latest, latest != change.title {
-                Text(latest).font(Tokens.Font.body).foregroundStyle(Tokens.textSecondary).lineLimit(isOpen ? nil : 2).textSelection(.enabled)
+            if let detail = change.detail, detail != change.title {
+                Text(detail).font(Tokens.Font.body).foregroundStyle(Tokens.textSecondary).lineLimit(isOpen ? nil : 2).textSelection(.enabled)
             }
             ForEach(Array(change.gaps.enumerated()), id: \.offset) { gap in
                 Label("미확인: \(gap.element)", systemImage: "questionmark.circle").font(Tokens.Font.body).foregroundStyle(Tokens.orange)
@@ -40,6 +40,8 @@ struct ChangeRow: View {
         case .stopped: "하지 않기로 함"
         case .gap: "확인하지 못함"
         case .session: "세션의 마지막 기록"
+        case .checkFailed: "확인 실패"
+        case .reviewed: "검토 결과"
         }
     }
 
@@ -50,6 +52,8 @@ struct ChangeRow: View {
         case .stopped: "minus.circle"
         case .gap: "questionmark.circle"
         case .session: "text.alignleft"
+        case .checkFailed: "xmark.circle"
+        case .reviewed: "eye"
         }
     }
 }
@@ -80,7 +84,7 @@ private struct Evidence: View {
             }
             if let cross = session.cross {
                 row("검토", "\(cross.verdict == "met" ? "완료 기준 충족" : cross.verdict == "not_met" ? "미충족" : "불분명"): \(cross.summary)",
-                    cross.stale ? "그 뒤에 기록이 바뀜 — 옛 판정" : "\(cross.origin.label) (\(cross.by))")
+                    "\(cross.origin.label) (\(cross.by))" + (cross.stale ? " · 그 뒤에 바뀜" : ""))
             }
             Text("완료 기준부터는 세션 전체에 대한 것이며, 이 결과 하나만의 근거는 아닙니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
         }

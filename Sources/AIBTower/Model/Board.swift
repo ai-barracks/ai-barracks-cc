@@ -21,13 +21,16 @@ struct Board: Equatable, Sendable {
 
     /// Something that is different from the last time the user looked.
     struct Change: Equatable, Sendable, Identifiable {
-        enum Kind: Equatable, Sendable { case result, answered, stopped, gap, session }
+        enum Kind: Equatable, Sendable { case result, answered, stopped, gap, session, checkFailed, reviewed }
         let id, revision: String
         let barrack, path: String
         let kind: Kind
+        /// Who says so.
+        let origin: Origin
         let title: String
-        /// What came after it: the newest line of the item, or of the session.
-        let latest: String?
+        /// The answer to a question, what a newer result follows, or the
+        /// session's last line.
+        let detail: String?
         let gaps: [String]
         let item: Item?
         let session: SessionReport?
@@ -55,6 +58,9 @@ struct Board: Equatable, Sendable {
     /// Already looked at, still in the report.
     var looked: [Change] = []
     var activity: [Activity] = []
+    /// Barracks that could not be read now (what they had before is kept).
+    var unread: [Problem] = []
+    /// Lines aib could not join or read.
     var problems: [Problem] = []
 
     static func key(_ path: String, _ id: String) -> String { path + "#" + id }
@@ -62,7 +68,7 @@ struct Board: Equatable, Sendable {
     static func make(_ report: ItemsReport, seen: SeenState, now: Date) -> Board {
         var board = Board()
         for barrack in report.barracks {
-            if let error = barrack.error { board.problems.append(Problem(barrack: barrack.name, text: "읽지 못했습니다: \(error)")); continue }
+            if let error = barrack.error { board.unread.append(Problem(barrack: barrack.name, text: error)) }
             board.problems += barrack.issues.map { Problem(barrack: barrack.name, text: "\($0.source) — \($0.reason)") }
             board.add(barrack, seen: seen, now: now)
         }
@@ -93,7 +99,7 @@ struct Board: Equatable, Sendable {
                                         session: sessions[record.session], text: record.text, at: at, waiting: waiting)
                 if !waiting, let at, now.timeIntervalSince(at) > TowerInfo.oldQuestion { oldDecisions.append(decision) } else { decisions.append(decision) }
             }
-            if item.state != .ask { place(Self.change(item, in: barrack, sessions: sessions), seen: seen, now: now) }
+            if let change = Self.change(item, in: barrack, sessions: sessions) { place(change, seen: seen, now: now) }
         }
         let marked = Set(barrack.items.flatMap { $0.records.map(\.session) })
         for session in barrack.sessions {
@@ -108,6 +114,7 @@ struct Board: Equatable, Sendable {
             }
             // A session with marked lines speaks through them; the others by their
             // last line — unless it is already above, waiting for the user.
+            for failure in Self.failures(session, in: barrack) { place(failure, seen: seen, now: now) }
             if !marked.contains(session.id), live[session.id] != .waiting, let change = Self.change(session, in: barrack) { place(change, seen: seen, now: now) }
         }
     }
@@ -116,26 +123,54 @@ struct Board: Equatable, Sendable {
         if seen.isNew(change, now: now) { changes.append(change) } else { looked.append(change) }
     }
 
-    private static func change(_ item: Item, in barrack: BarrackReport, sessions: [String: SessionReport]) -> Change {
-        let root = item.records.first { $0.id == item.id }
-        let latest = item.records.last { $0.kind != .gap && $0.id != item.id }
-        let kind: Change.Kind = switch item.state {
-        case .answered: .answered
-        case .stopped: .stopped
-        case .gap: .gap
-        case .result, .ask: .result
+    /// Everything of the item but its questions, which are listed on their own.
+    private static func change(_ item: Item, in barrack: BarrackReport, sessions: [String: SessionReport]) -> Change? {
+        let told = item.records.filter { $0.kind != .ask }
+        guard let last = told.last, let root = item.records.first(where: { $0.id == item.id }) else { return nil }
+        let main = told.last { $0.kind != .gap }
+        let kind: Change.Kind = switch main?.kind {
+        case .answer?: .answered
+        case .stop?: .stopped
+        case .result?: .result
+        default: .gap
         }
-        return Change(id: key(barrack.path, item.id), revision: item.revision, barrack: barrack.name, path: barrack.path, kind: kind,
-                      title: root?.text ?? item.text, latest: latest?.text,
-                      gaps: item.records.filter { item.openGaps.contains($0.id) && $0.id != item.id }.map(\.text),
-                      item: item, session: sessions[item.records.last?.session ?? item.session], at: When.date(item.at))
+        let title: String, detail: String?
+        if root.kind == .ask {
+            (title, detail) = (root.text, main?.text)
+        } else {
+            title = main?.text ?? root.text
+            detail = main == nil || main?.id == root.id ? nil : "앞서: \(root.text)"
+        }
+        return Change(id: key(barrack.path, item.id), revision: told.map(\.id).joined(separator: "."), barrack: barrack.name, path: barrack.path,
+                      kind: kind, origin: .agent, title: title, detail: detail,
+                      gaps: told.filter { item.openGaps.contains($0.id) && $0.text != title }.map(\.text),
+                      item: item, session: sessions[last.session], at: When.date(last.at))
     }
 
     private static func change(_ session: SessionReport, in barrack: BarrackReport) -> Change? {
         guard session.last != nil || session.check != nil else { return nil }   // nothing written yet
         return Change(id: key(barrack.path, session.id), revision: session.revision, barrack: barrack.name, path: barrack.path, kind: .session,
-                      title: session.task ?? session.id, latest: session.last?.text, gaps: [], item: nil, session: session,
+                      origin: session.last == nil ? session.check?.origin ?? .agent : .agent,
+                      title: session.task ?? session.id, detail: session.last?.text ?? session.check?.text, gaps: [], item: nil, session: session,
                       at: When.date(session.last?.at) ?? When.date(session.changed))
+    }
+
+    /// What aib or another model saw go wrong. An ended session's record does
+    /// not change for it, so it would show nowhere else.
+    private static func failures(_ session: SessionReport, in barrack: BarrackReport) -> [Change] {
+        func row(_ suffix: String, _ revision: String, _ kind: Change.Kind, _ origin: Origin, _ title: String, _ at: String?) -> Change {
+            Change(id: key(barrack.path, session.id) + suffix, revision: revision, barrack: barrack.name, path: barrack.path, kind: kind, origin: origin,
+                   title: title, detail: session.task.map { "세션: \($0)" }, gaps: [], item: nil, session: session, at: When.date(at))
+        }
+        var rows: [Change] = []
+        if let run = session.run, run.result != "pass" {
+            rows.append(row("!run", "\(run.at ?? "")|\(run.result)|\(run.command)", .checkFailed, run.origin,
+                            "확인 명령 \(run.result == "timeout" ? "시간 초과" : "실패"): \(run.command)", run.at))
+        }
+        if let cross = session.cross, cross.verdict == "not_met", !cross.stale {
+            rows.append(row("!cross", "\(cross.at)|\(cross.verdict)", .reviewed, cross.origin, "완료 기준 미충족: \(cross.summary)", cross.at))
+        }
+        return rows
     }
 
     static func state(of session: SessionReport, now: Date) -> Activity.State? {

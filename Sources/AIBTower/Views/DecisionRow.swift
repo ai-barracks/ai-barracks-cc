@@ -37,8 +37,8 @@ struct DecisionRow: View {
 
     private var status: String {
         let when = When.label(decision.at, now: now)
-        if decision.record == nil { return "입력을 기다리는 중 · 이유는 적지 않음 · \(when)" }
-        return (decision.waiting ? "지금 기다리는 중 · " : "") + "\(when) · 답 기록 없음"
+        if decision.record == nil { return "입력을 기다리는 중 · 이유는 적지 않음 · \(when) · \(Origin.hook.label)" }
+        return (decision.waiting ? "지금 기다리는 중 · " : "") + "\(when) · 답 기록 없음 · \(Origin.agent.label)"
     }
 
     private func line(_ text: String) -> some View {
