@@ -217,7 +217,7 @@ private struct SessionRow: View {
                 Text("\(record.client) · \(record.started) · \(record.status)")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1)
                 DoneCheckChips(check: DoneCheck.read(record.text), ended: record.state != "active", cross: cross,
-                               crossStale: cross?.isStale(recordText: record.text) ?? false, run: run)
+                               crossStale: cross?.isStale(recordText: record.text, run: run) ?? false, run: run)
                 if let snippet {
                     Text(Highlight.attributed(snippet, terms: terms, find: "", current: nil))
                         .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
@@ -292,7 +292,7 @@ private struct SessionDetailView: View {
                 }
                 CrossCheckControl(barrack: barrack, sessionID: detail.record.id, check: check,
                                   ended: detail.record.state != "active", answer: cross,
-                                  stale: cross?.isStale(recordText: detail.raw) ?? false, onChange: onCrossCheck)
+                                  stale: cross?.isStale(recordText: detail.raw, run: run) ?? false, onChange: onCrossCheck)
             }
             CheckRunControl(barrack: barrack, sessionID: detail.record.id, check: check,
                             ended: detail.record.state != "active", run: run, onChange: onCrossCheck)

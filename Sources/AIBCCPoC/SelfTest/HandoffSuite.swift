@@ -28,6 +28,12 @@ struct HandoffSuite {
             if p.estimate.handoffBytes != 900 || p.groups[0].items[0].renderBytes != 120 { failures.append("snake_case keys") }
             if p.previewID != "20261130-110320-69843-594edf62" { failures.append("preview id") }
         } else { failures.append("noisy output not parsed") }
+        // aib 1.16.1: what the session was held to; older aib sends none of it.
+        let held = Self.preview.replacingOccurrences(of: #""summary":{"#, with: #""summary":{"done":"초안만. 보내지 않는다","check":"출처 대조 → 미실시","corrections":["짧게"],"#)
+        let rows = HandoffClient.parse(held, as: HandoffPreview.self)?.summary.rows
+        if rows?.first?.title != "Done" || rows?.first?.items != ["초안만. 보내지 않는다"] || rows?.dropFirst().first?.title != "Check"
+            || rows?.contains(where: { $0.title == "Corrections" && $0.items == ["짧게"] }) != true { failures.append("Done·Check·Corrections: \(rows?.map(\.title) ?? [])") }
+        if HandoffClient.parse(Self.preview, as: HandoffPreview.self)?.summary.rows.map(\.title) != ["최근 Log", "Blockers"] { failures.append("rows from an older aib") }
         if HandoffClient.parse("no json here\n{not json}", as: HandoffPreview.self) != nil { failures.append("garbage parsed") }
         let two = Self.preview.replacingOccurrences(of: "\"schema\":1", with: "\"schema\":2")
         if HandoffClient.parse(two, as: HandoffPreview.self) != nil { failures.append("schema 2 accepted") }

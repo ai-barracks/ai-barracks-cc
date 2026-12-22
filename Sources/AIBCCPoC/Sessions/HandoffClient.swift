@@ -6,7 +6,22 @@ import Foundation
 /// line; anything else (update notices, warnings) is ignored.
 struct HandoffPreview: Decodable, Equatable, Sendable {
     struct Source: Decodable, Equatable, Sendable { let id, path: String; let bytes: Int }
-    struct Summary: Decodable, Equatable, Sendable { let task: String; let log, decisions, blockers, retries: [String] }
+    struct Summary: Decodable, Equatable, Sendable {
+        let task: String
+        let log, decisions, blockers, retries: [String]
+        /// aib 1.16.1: what the session was held to (empty when it was not written).
+        let done, check: String?
+        /// aib 1.10.
+        let corrections: [String]?
+
+        struct Row: Equatable, Identifiable, Sendable { let title: String; let items: [String]; var id: String { title } }
+        /// What the sheet shows, in order: the limits of the work before what happened.
+        var rows: [Row] {
+            [("Done", [done ?? ""]), ("Check", [check ?? ""]), ("최근 Log", log), ("Decisions", decisions),
+             ("Blockers", blockers), ("Retries", retries), ("Corrections", corrections ?? [])]
+                .map { Row(title: $0.0, items: $0.1.filter { !$0.isEmpty }) }.filter { !$0.items.isEmpty }
+        }
+    }
     struct Item: Decodable, Equatable, Sendable, Identifiable {
         let id, path: String
         let line: Int

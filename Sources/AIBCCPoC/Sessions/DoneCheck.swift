@@ -76,12 +76,20 @@ struct DoneCheck: Equatable, Sendable {
     /// `run`: aib 1.14's record for this session; when the Check line is the
     /// one aib wrote, the chip says aib judged it.
     func label(ended: Bool, run: CheckRun? = nil) -> String {
-        if let result { return "Check \(result.word)" + (run?.wrote(self) == true ? " · aib" : "") }
+        if let result { return "Check \(result.word)" + (run?.wrote(self) == true ? " · aib" : hidesFailure(run) ? " · aib 실행 실패" : "") }
         return ended ? "Check 없음" : "Check 전"
     }
 
-    func tone(ended: Bool) -> Tone {
-        switch result {
+    /// The record says 통과, but the newest run aib made of the check command
+    /// did not pass (an ended session's file stays as it was sealed).
+    private func hidesFailure(_ run: CheckRun?) -> Bool {
+        guard result == .passed, let run, !run.wrote(self) else { return false }
+        return run.result != .pass
+    }
+
+    func tone(ended: Bool, run: CheckRun? = nil) -> Tone {
+        if hidesFailure(run) { return .attention }
+        return switch result {
         case .passed?: .passed
         case .failed?: .failed
         case .notRun?: .attention

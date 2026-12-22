@@ -67,7 +67,7 @@ struct CrossCheckChip: View {
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.5)))
             .lineLimit(1)
             .fixedSize()
-            .help(stale ? "판정 뒤에 Done·Check가 바뀌었거나 세션이 끝났습니다 — 다시 확인하세요. 이전 판정: \(answer.help)" : answer.help)
+            .help(stale ? "판정 뒤에 Done·Check가 바뀌었거나, 세션이 끝났거나, 확인 명령을 다시 돌렸습니다 — 다시 확인하세요. 이전 판정: \(answer.help)" : answer.help)
     }
 
     private var color: Color {

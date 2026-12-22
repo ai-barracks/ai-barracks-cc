@@ -20,6 +20,12 @@ extension WorkspaceModel {
     func launch(_ requested: AgentStart) -> TerminalPane? {
         let client = requested.client
         guard AgentClient.launchable.contains(client) else { return nil }
+        // The whole start waits for "discard the edit?", not only its pane: what
+        // follows the pane (model label, Codex hint and model check) was lost.
+        guard !editInProgress else {
+            navigate { [weak self] in _ = self?.launch(requested) }
+            return nil
+        }
         let approval = selectedApproval
         let start = requested.allowed(approval: approval, aib: AibUpdate.shared.installed)
         if client == .codex, approval == .all, let barrack = selectedBarrack, !CodexGuidance.acknowledged(barrack.path) {

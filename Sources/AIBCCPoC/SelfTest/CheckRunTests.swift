@@ -42,6 +42,12 @@ enum CheckRunTests {
         }
         // An ended session: aib wrote no line, so nothing matches; without a run the chip is as before.
         if after.wrote(mine) || mine.label(ended: true) != "Check 통과" || !mine.help(ended: true).contains("자기 신고") { failures.append("ended") }
+        // …but a failure aib saw does not hide behind the record's own 통과 (2.12 stayed green).
+        if mine.label(ended: true, run: after) != "Check 통과 · aib 실행 실패" || mine.tone(ended: true, run: after) != .attention
+            || !mine.help(ended: true, run: after).contains("exit 1") { failures.append("later failure: \(mine.label(ended: true, run: after))") }
+        let failed = DoneCheck.read(header("npm test → 실패"))
+        if failed.label(ended: true, run: after) != "Check 실패" || failed.tone(ended: true, run: after) != .failed
+            || mine.tone(ended: true, run: pass) != .passed { failures.append("no conflict, but shown as one") }
         if DoneCheck.read(header("(pending)")).raw != nil || mine.raw != "`npm test` — aib check run, exit 0, 12초 → 통과" { failures.append("raw") }
         // aib answers JSON with 0 and 1; 2 is "could not run"; 1.13 does not know the command.
         if case let .success(r) = CheckRunClient.classify(output: "[INFO] x\n" + ended, status: 1), r.result == .fail {} else { failures.append("classify fail JSON") }

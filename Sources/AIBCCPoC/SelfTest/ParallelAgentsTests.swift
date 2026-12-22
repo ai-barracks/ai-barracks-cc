@@ -4,7 +4,7 @@ import Foundation
 /// checkbox, and History › Continue starting agents the way New Agent does.
 @MainActor
 enum ParallelAgentsTests {
-    static func run() -> [TestResult] { [startLine(), allowed(), continueLine()] }
+    static func run() -> [TestResult] { [startLine(), allowed(), continueLine(), startOverAnEdit()] }
 
     /// PA-01a: the option reaches `aib start`, beside the others, before the request.
     static func startLine() -> TestResult {
@@ -81,6 +81,30 @@ enum ParallelAgentsTests {
         }
         if AgentStart.continuing(HandoffTarget(sessionID: "s", client: "gemini"), prompt: "p", options: picked) != nil { failures.append("gemini is startable") }
         return result("PA-01c", "이어하기 시작 = 새 에이전트와 같은 옵션·모델 프로필·승인 규칙 + 이전 세션 요청 · Codex 안내 뒤에도 그대로", failures, start)
+    }
+
+    /// PA-01d: with an edit open the whole start waits for the question. Asked of
+    /// a start that stops before any agent runs (Codex in an `approval: all`
+    /// barrack): its own question comes after the edit's, and not on cancel.
+    static func startOverAnEdit() -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-pa01d-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? "name: pa\napproval: all\n".write(to: directory.appendingPathComponent("agent.yaml"), atomically: true, encoding: .utf8)
+        let barrack = Barrack(name: "pa", path: directory.path, description: nil)
+        let model = WorkspaceModel(barracks: [barrack], daemon: nil)
+        model.selectedBarrackID = barrack.id
+        for confirm in [false, true] {
+            model.editInProgress = true
+            if model.launchAgent(.codex, skipPermissions: false, parallel: false) != nil { failures.append("started over an edit") }
+            if !model.isConfirmingNavigation || model.codexGuidance != nil { failures.append("the start went on before the edit's question") }
+            if confirm { model.confirmNavigation() } else { model.cancelNavigation(); model.editInProgress = false }
+            if (model.codexGuidance != nil) != confirm { failures.append(confirm ? "confirmed, but the start did not go on" : "cancelled, but the start went on") }
+        }
+        if model.codexGuidance?.start.client != .codex || !model.panes.isEmpty { failures.append("the start after the question: \(model.panes.count) panes") }
+        return result("PA-01d", "편집 중 시작: 편집을 버릴지 먼저 묻고, 확인하면 시작 전체(모델 표시·Codex 안내 포함)가 이어지고 취소하면 아무것도 안 함", failures, start)
     }
 
     private static func result(_ id: String, _ title: String, _ failures: [String], _ start: ContinuousClock.Instant) -> TestResult {
