@@ -97,7 +97,7 @@ enum AppConstants {
         static let colorTerm = "truecolor"
         static let termProgram = "AIBCC"
         static let commandShell = "/bin/sh"
-        static let fallbackLoginShell = "/bin/zsh"
+        static let fallbackLoginShell = UserShell.fallback
         static let placeholderColumns: UInt16 = 80
         static let placeholderRows: UInt16 = 24
         /// Unparsed terminal output at which the app stops reading the
@@ -369,19 +369,11 @@ enum AppConstants {
     }
 
     /// The user's terminal PATH, read once at launch (UserShell).
-    enum UserShell {
-        /// An rc file that waits (a prompt, a tmux auto-attach) must not
-        /// hold the read: past this, the PATH stays unknown.
-        static let timeout: TimeInterval = 10
-    }
 
     enum ChildProcess {
-        /// From the start, not from the end of the output: a descendant that
-        /// keeps the pipe open must not hold a caller forever (r5).
-        static let timeout: TimeInterval = 300
-        static let outputLimit = 16 * 1024 * 1024
-        /// Timed out or cancelled: the exit status is unknown.
-        static let unknownStatus: Int32 = -2
+        static let timeout = ChildProcessLimits.timeout
+        static let outputLimit = ChildProcessLimits.outputLimit
+        static let unknownStatus = ChildProcessLimits.unknownStatus
     }
 
     enum SelfTest {

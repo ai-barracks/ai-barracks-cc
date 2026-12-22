@@ -15,4 +15,8 @@ jobs:
           xcodebuild -version
           swift --version
       - name: Compile (no signing, no release packaging)
-        run: swift build --product AIBCCPoC
+        run: |
+          swift build --product AIBCCPoC
+          swift build --product AIBTower
+      - name: aibtw checks
+        run: .build/debug/AIBTower --selftest

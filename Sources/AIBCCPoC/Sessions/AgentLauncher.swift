@@ -51,7 +51,7 @@ enum AgentLauncher {
     }
 
     static func shellQuote(_ value: String) -> String {
-        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        ShellQuote.quote(value)
     }
 }
 

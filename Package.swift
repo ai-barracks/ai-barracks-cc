@@ -28,9 +28,15 @@ let package = Package(
             path: "Sources/AIBCCBench",
             linkerSettings: [.linkedFramework("ApplicationServices"), .linkedFramework("AppKit")]
         ),
+        // What CommandCenter and aibtw both use: process runner, the user's
+        // PATH, aib's JSON lines, colors and type.
+        .target(name: "AIBShared", path: "Sources/AIBShared"),
+        // aibtw: decisions, results and state of every barrack (no terminal).
+        .executableTarget(name: "AIBTower", dependencies: ["AIBShared"], path: "Sources/AIBTower"),
         .executableTarget(
             name: "AIBCCPoC",
             dependencies: [
+                "AIBShared",
                 "PtyProtocol",
                 .product(name: "GhosttyTerminal", package: "libghostty-spm"),
             ],

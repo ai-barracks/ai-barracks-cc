@@ -7,40 +7,47 @@ import Foundation
 /// registered under a tag while it runs; registration happens under the
 /// same lock as the cancel check and the spawn, so turning activation off
 /// or quitting can neither miss a starting child nor let a new one start.
-enum BoundedProcess {
-    struct Output {
-        let stdout: Data
+public enum BoundedProcess {
+    public struct Output: Sendable {
+        public let stdout: Data
         /// Empty when stderr is merged into stdout.
-        let stderr: Data
+        public let stderr: Data
         /// Exit status of the root process.
-        let status: Int32
+        public let status: Int32
     }
 
-    enum Failure: Error, Equatable {
+    public enum Failure: Error, Equatable {
         /// Refused before spawning (cancelled or shutting down): no child ran.
         case notStarted
         case couldNotStart, cancelled, timedOut, monitorFailed
     }
 
-    struct Options {
-        var timeout: TimeInterval
-        var outputLimit: Int
-        var mergeStderr = false
-        var tag = "child"
+    public struct Options: Sendable {
+        public var timeout: TimeInterval
+        public var outputLimit: Int
+        public var mergeStderr = false
+        public var tag = "child"
+
+        public init(timeout: TimeInterval, outputLimit: Int, mergeStderr: Bool = false, tag: String = "child") {
+            self.timeout = timeout
+            self.outputLimit = outputLimit
+            self.mergeStderr = mergeStderr
+            self.tag = tag
+        }
     }
 
-    static let activationTag = "activation"
+    public static let activationTag = "activation"
     private static let live = LiveGroups()
 
     /// Kills the running groups of `tag` now (new ones may still start).
-    static func kill(tag: String) { live.kill(tag: tag) }
+    public static func kill(tag: String) { live.kill(tag: tag) }
 
     /// App quit: no new child starts and every running group is killed.
-    static func shutdown() { live.shutdown() }
+    public static func shutdown() { live.shutdown() }
 
-    static var isShuttingDown: Bool { live.isShuttingDown }
+    public static var isShuttingDown: Bool { live.isShuttingDown }
 
-    static func run(_ executable: URL, _ arguments: [String], cwd: URL, environment: [String: String],
+    public static func run(_ executable: URL, _ arguments: [String], cwd: URL, environment: [String: String],
                     options: Options, cancelled: @Sendable () -> Bool = { false }) -> Result<Output, Failure> {
         var out: [Int32] = [0, 0], err: [Int32] = [0, 0]
         guard pipe(&out) == 0 else { return .failure(.couldNotStart) }
@@ -70,7 +77,7 @@ enum BoundedProcess {
 
     /// For a child the caller talks to (stdin pipe): spawn registered under
     /// `tag`; the caller must call `finish(_:)`.
-    static func startInteractive(_ executable: URL, _ arguments: [String], cwd: URL, environment: [String: String],
+    public static func startInteractive(_ executable: URL, _ arguments: [String], cwd: URL, environment: [String: String],
                                  stdin: Int32, stdout: Int32, tag: String) -> pid_t? {
         let started = live.start(tag: tag, cancelled: { false }) {
             spawn(executable, arguments, cwd: cwd, environment: environment, stdin: stdin, stdout: stdout, stderr: nil)
@@ -80,7 +87,7 @@ enum BoundedProcess {
     }
 
     /// Kills the group, reaps the root, unregisters.
-    static func finish(_ pid: pid_t) {
+    public static func finish(_ pid: pid_t) {
         Darwin.kill(-pid, SIGKILL)
         var status: Int32 = 0
         if waitpid(pid, &status, WNOHANG) == 0 { waitpid(pid, &status, 0) }
