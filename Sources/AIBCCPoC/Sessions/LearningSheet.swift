@@ -7,6 +7,7 @@ struct LearningSheet: View {
     var skill: StarterSkill = .learning
     @Environment(\.dismiss) private var dismiss
     @AppStorage(AppConstants.Terminal.skipPermissionsKey) private var skipPermissions = false
+    @AppStorage(AppConstants.Terminal.parallelKey) private var parallel = false
     @State private var topic = ""
     @State private var client = AgentClient.claude
 
@@ -29,7 +30,7 @@ struct LearningSheet: View {
                 Spacer()
                 Button("취소") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("시작") {
-                    _ = workspace.launchAgent(client, skipPermissions: skipPermissions,
+                    _ = workspace.launchAgent(client, skipPermissions: skipPermissions, parallel: parallel,
                                               task: skill.firstRequest(topic, client: client))
                     dismiss()
                 }

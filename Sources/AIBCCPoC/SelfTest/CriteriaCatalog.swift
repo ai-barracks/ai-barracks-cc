@@ -179,6 +179,7 @@ enum CriteriaCatalog {
         .init(id: "TA-01", title: "템플릿 점검(aib 1.13 barracks audit): 빈 곳 → 고치는 화면·정비 항목·에이전트 요청 · 확인 명령(check) 폼·새 배럭 후보", blocking: false, requires: ["TA-01a", "TA-01b"]),
         .init(id: "CR-01", title: "바깥 판정(aib 1.14 check run): aib가 적은 Check만 '· aib' 칩 · 실행 기록·출력 끝 · 확인 명령 실행 버튼 · 점검의 aib가 돌림", blocking: false, requires: ["CR-01a"]),
         .init(id: "DP-01", title: "깊게 시작(aib 1.15 deepen, 실험 E5): 첫 요청 = 명시 호출, 스킬 없는 배럭은 막음, 학습 모드는 그대로", blocking: false, requires: ["DP-01a"]),
+        .init(id: "PA-01", title: "병렬 에이전트(aib 1.16 start --parallel): 토글·옛 aib에는 보내지 않음 · 이어하기도 새 에이전트와 같은 옵션·모델", blocking: false, requires: ["PA-01a", "PA-01b", "PA-01c"]),
     ]
 
     /// Reproduction suites for observations that never became bugs (run

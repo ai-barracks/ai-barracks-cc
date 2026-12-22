@@ -23,9 +23,9 @@ enum AgentClient: String, CaseIterable, Identifiable, Sendable {
 enum AgentLauncher {
     /// nil = a plain login shell (the "터미널" choice). `profile` adds the
     /// client's model / effort (v1 Provider profiles); `task` is the first request.
-    static func command(for client: AgentClient, skipPermissions: Bool, profile: ProviderProfile = ProviderProfile(),
-                        task: String? = nil) -> String? {
-        guard let start = start(client, skipPermissions: skipPermissions, profile: profile, task: task) else { return nil }
+    static func command(for client: AgentClient, skipPermissions: Bool, parallel: Bool = false,
+                        profile: ProviderProfile = ProviderProfile(), task: String? = nil) -> String? {
+        guard let start = start(client, skipPermissions: skipPermissions, parallel: parallel, profile: profile, task: task) else { return nil }
         // Ghostty execs `command` without a shell: wrap in a login shell
         // (the user's PATH finds aib) and keep the shell after the agent.
         // The user's terminal PATH first (UserShell): the login shell skips ~/.zshrc.
@@ -34,19 +34,20 @@ enum AgentLauncher {
 
     /// The `aib start …` line as the user would type it. aib passes `task`
     /// (its second positional argument) to the client as the first request.
-    static func start(_ client: AgentClient, skipPermissions: Bool, profile: ProviderProfile = ProviderProfile(),
-                      task: String? = nil) -> String? {
+    static func start(_ client: AgentClient, skipPermissions: Bool, parallel: Bool = false,
+                      profile: ProviderProfile = ProviderProfile(), task: String? = nil) -> String? {
         guard AgentClient.agents.contains(client) else { return nil }
-        return (["aib", "start", client.rawValue] + (skipPermissions ? ["--skip-permissions"] : [])
+        return (["aib", "start", client.rawValue] + (skipPermissions ? ["--skip-permissions"] : []) + (parallel ? ["--parallel"] : [])
             + ProviderProfiles.arguments(profile, for: client).map(shellQuote)
             + (task.map { [shellQuote($0)] } ?? [])).joined(separator: " ")
     }
 
     /// The launch button's tooltip: the command, and what `approval` does to it.
-    static func launchHelp(_ client: AgentClient, skipPermissions: Bool, approval: Approval) -> String {
-        guard approval == .all else { return "aib start \(client.rawValue)\(skipPermissions ? " --skip-permissions" : "")" }
-        return client == .claude ? "aib start claude — 모든 실행 요청 전 승인: plan mode로 시작"
-            : "aib start \(client.rawValue) — 모든 실행 요청 전 승인: 안내만 가능(plan mode를 켜는 공식 설정 없음)"
+    static func launchHelp(_ client: AgentClient, skipPermissions: Bool, parallel: Bool = false, approval: Approval) -> String {
+        guard approval == .all else { return start(client, skipPermissions: skipPermissions, parallel: parallel) ?? "" }
+        return (client == .claude ? "aib start claude — 모든 실행 요청 전 승인: plan mode로 시작"
+            : "aib start \(client.rawValue) — 모든 실행 요청 전 승인: 안내만 가능(plan mode를 켜는 공식 설정 없음)")
+            + (parallel ? " · 병렬 에이전트" : "")
     }
 
     static func shellQuote(_ value: String) -> String {

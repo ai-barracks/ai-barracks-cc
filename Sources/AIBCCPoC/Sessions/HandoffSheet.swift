@@ -5,6 +5,8 @@ struct HandoffTarget: Identifiable, Equatable {
     let sessionID: String
     let client: String
     var id: String { sessionID + "|" + client }
+    /// nil: a client the app no longer starts (Gemini).
+    var agent: AgentClient? { AgentClient(rawValue: client).flatMap { AgentClient.agents.contains($0) ? $0 : nil } }
 }
 
 /// History › Continue (aib 1.7.0+): the previous session's summary and the
@@ -38,6 +40,8 @@ struct HandoffSheet: View {
     @State private var note: String?
     @State private var generation = 0
     @State private var starting = false
+    /// Starts from the Agents bar's checkboxes; a change here is for this start only.
+    @State private var options = LaunchOptions.saved()
     /// Set when the sheet closes: a write still in flight must not start an agent.
     @State private var closed = false
     /// The choice is logged once per sheet (experiment E1, docs/EXPERIMENTS.md).
@@ -48,6 +52,10 @@ struct HandoffSheet: View {
             Text("이어가기: \(target.client)").font(Tokens.Font.title)
             Text(target.sessionID).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
             content
+            if let agent = target.agent {
+                LaunchOptionsView(client: agent, approval: ApprovalCache.shared.approval(barrackPath: barrack), options: $options)
+                    .disabled(starting)
+            }
             footer
         }
         .padding(Tokens.Spacing.l)
@@ -217,9 +225,7 @@ struct HandoffSheet: View {
         switch result {
         case let .success(written):
             record(.handoff)
-            _ = workspace.runInPane(title: "continue", command: SessionRecords.handoffContinueCommand(client: target.client, prompt: written.prompt),
-                                    directory: barrack)
-            dismiss()
+            launch(prompt: written.prompt)
         case .failure(.stale):
             note = "근거가 바뀌었습니다. 다시 불러옵니다."
             await load(query: query)
@@ -230,8 +236,16 @@ struct HandoffSheet: View {
 
     private func startLegacy() {
         record(.legacy)
-        _ = workspace.runInPane(title: "continue", command: SessionRecords.continueCommand(client: target.client, sessionID: target.sessionID),
-                                directory: barrack)
+        launch(prompt: SessionRecords.continuePrompt(sessionID: target.sessionID))
+    }
+
+    /// The same start as New Agent: model profile, checkboxes, approval policy.
+    /// (Before 2.12 Continue built its own command, without any of them.)
+    private func launch(prompt: String) {
+        if let agent = target.agent {
+            _ = workspace.launchAgent(agent, skipPermissions: options.skipPermissions, parallel: options.parallel, task: prompt,
+                                      title: "continue", directory: barrack)
+        }
         dismiss()
     }
 }

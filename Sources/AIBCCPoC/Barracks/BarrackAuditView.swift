@@ -7,6 +7,7 @@ struct BarrackAuditSection: View {
     let workspace: WorkspaceModel
     let barrack: Barrack
     @AppStorage(AppConstants.Terminal.skipPermissionsKey) private var skipPermissions = false
+    @AppStorage(AppConstants.Terminal.parallelKey) private var parallel = false
 
     var body: some View {
         switch workspace.maintenance.audit(for: barrack) {
@@ -61,14 +62,14 @@ struct BarrackAuditSection: View {
             }
             HStack(spacing: Tokens.Spacing.s) {
                 if let title = item.route.buttonTitle, item.route != .agent {
-                    Button(title) { workspace.openAuditRoute(item.route, barrack: barrack, request: audit.request, skipPermissions: skipPermissions) }
+                    Button(title) { workspace.openAuditRoute(item.route, barrack: barrack, request: audit.request) }
                 }
                 if item.fix.agent, audit.request != nil {
                     Menu(BarrackAuditRoute.agent.buttonTitle ?? "") {
                         ForEach(AgentClient.agents) { client in
                             Button(client.label) {
                                 workspace.openAuditRoute(.agent, barrack: barrack, request: audit.request,
-                                                         client: client, skipPermissions: skipPermissions)
+                                                         client: client, skipPermissions: skipPermissions, parallel: parallel)
                             }
                         }
                     }
@@ -86,7 +87,7 @@ extension WorkspaceModel {
     /// Where an audit item is fixed (RFC v1.13 §5). Only for the selected
     /// barrack: the panel shows that barrack's audit.
     func openAuditRoute(_ route: BarrackAuditRoute, barrack: Barrack, request: String?,
-                        client: AgentClient = .claude, skipPermissions: Bool = false) {
+                        client: AgentClient = .claude, skipPermissions: Bool = false, parallel: Bool = false) {
         guard selectedBarrack?.id == barrack.id else { return }
         switch route {
         case .sync, .growthPolicy:
@@ -102,7 +103,7 @@ extension WorkspaceModel {
             }
         case .agent:
             guard let request else { return }
-            if launchAgent(client, skipPermissions: skipPermissions, task: request) != nil { destination = .sessions }
+            if launchAgent(client, skipPermissions: skipPermissions, parallel: parallel, task: request) != nil { destination = .sessions }
         case .gitInit:
             navigate { [weak self] in self?.destination = .git }
         case .none:

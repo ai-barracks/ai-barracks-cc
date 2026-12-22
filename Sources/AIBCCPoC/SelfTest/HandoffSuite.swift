@@ -66,11 +66,8 @@ struct HandoffSuite {
         if !none.contains("--no-pick") || none.contains("--pick ") { failures.append("empty picks → --no-pick") }
         let some = HandoffClient.writeCommand(sessionID: "s", previewID: "p", picked: ["a:1", "b c:2"], added: ["wiki/x.md", "y z.md"])
         if !some.hasSuffix("--preview 'p' --pick 'a:1' --pick 'b c:2' --add 'wiki/x.md' --add 'y z.md'") { failures.append("write args: \(some)") }
-        let cont = SessionRecords.handoffContinueCommand(client: "codex", prompt: "이전 세션 x를 'a' 이어서")
+        let cont = AgentLauncher.start(.codex, skipPermissions: false, task: "이전 세션 x를 'a' 이어서") ?? "nil"
         if cont != "aib start codex '이전 세션 x를 '\\''a'\\'' 이어서'" { failures.append("continue: \(cont)") }
-        if !SessionRecords.handoffContinueCommand(client: "claude", prompt: "p", skipPermissions: true).hasPrefix("aib start claude --skip-permissions ") {
-            failures.append("skip permissions")
-        }
         return check("HO-03", "handoff 명령 = 인자 따옴표, nil 질의는 aib 기본값, 빈 선택 = --no-pick, 반복 --pick/--add, 시작 명령", failures, start)
     }
 
