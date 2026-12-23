@@ -30,6 +30,19 @@ AIBTower --snapshot out.png [--light] [--open]   # 예시 자료로 화면을 �
 
 버전은 `TOWER_VERSION`이다. CommandCenter의 `VERSION`과 따로 간다. 두 앱이 함께 쓰는 코드는 `Sources/AIBShared`에 있다.
 
+## 출시
+
+```bash
+VARIANT=release ./scripts/package-tower.sh && ./scripts/make-dmg.sh tower
+gh release create tower-v<버전> --verify-tag --latest=false …
+```
+
+태그는 `tower-v<버전>`이고 **"latest"로 표시하지 않는다**. CommandCenter의 업데이트 확인이 이 저장소의 latest 릴리스를 읽기 때문에, 표시하면 그 확인이 깨진다.
+
+## 변경 내역
+
+- **0.1.0**(2026-12-23): 첫 판. 화면 하나와 순서 셋, 출처 표시, "세션으로 가기", "답 머리말 복사".
+
 ## 실험
 
 aib의 실험 E6과 함께 판정한다([RFC v1.17](https://github.com/ai-barracks/ai-barracks/blob/main/docs/rfcs/v1.17-items.md) §5). 유지되지 않으면 `Sources/AIBTower`, `scripts/package-tower.sh`, `TOWER_VERSION`, `Packaging/TowerIcon.icns`를 지운다.

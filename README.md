@@ -279,6 +279,18 @@ flowchart TB
 
 ---
 
+## 🗼 aibtw — 돌아왔을 때 보는 앱
+
+CommandCenter가 직접 일하는 곳이라면, **aibtw**(AI Barracks Tower)는 자리를 비웠다 돌아왔을 때 보는 곳입니다. 한 화면에 셋만 있습니다: 결정할 것, 마지막 확인 뒤 달라진 것, 지금 열려 있는 세션. 읽기만 하고, 답은 대화에서 합니다. "세션으로 가기"를 누르면 CommandCenter 2.13에서 그 세션이 열립니다.
+
+![aibtw: 결정할 것과 달라진 것](docs/screenshots/23-aibtw.png)
+
+- aib 1.17.0 이상이 필요합니다. 첫 화면의 "켜기"를 누르면 다음 세션부터 에이전트가 질문과 결과에 표식을 답니다. 그 전에는 세션마다 마지막 기록만 보입니다.
+- [Releases](https://github.com/ai-barracks/ai-barracks-cc/releases)의 `tower-v…` 릴리스에서 DMG를 받아 `/Applications`로 옮기고, 처음 한 번 `xattr -cr "/Applications/AI Barracks Tower.app"`을 실행합니다. 앱 안 업데이트는 아직 없습니다.
+- 30일 동안 써 보고 유지할지 정하는 실험입니다. 설계와 판정: [docs/TOWER.md](docs/TOWER.md)
+
+---
+
 ## 🛠️ 소스에서 빌드
 
 Xcode 없이 Command Line Tools만으로 빌드합니다.
