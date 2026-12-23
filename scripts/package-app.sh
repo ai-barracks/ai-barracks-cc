@@ -93,6 +93,12 @@ assemble_bundle() {
     "$buddy" -c "Set :CFBundleDisplayName $DISPLAY_NAME" "$plist"
     "$buddy" -c "Set :CFBundleShortVersionString $VERSION" "$plist"
   fi
+  # aibcc://session?… (App/SessionLink.swift): the released app only, so a
+  # development build never takes a link meant for it.
+  if [[ "$VARIANT" == release ]]; then
+    "$buddy" -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" -c "Add :CFBundleURLTypes:0:CFBundleURLName string $BUNDLE_ID.session" \
+      -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string aibcc" "$plist"
+  fi
   # SwiftPM resource bundles (libghostty-spm Ghostty resources, terminfo).
   local bundle
   for bundle in "$bin_dir"/*.bundle; do

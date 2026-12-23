@@ -22,6 +22,7 @@ struct AIBCCPoCApp: App {
                     minWidth: AppConstants.Layout.minWindowWidth,
                     minHeight: AppConstants.Layout.minWindowHeight
                 )
+                .onOpenURL { workspace.open(link: $0) }
         }
         // The terminal is the main work surface (P0): open wide enough for a
         // readable single pane next to the sidebar and the artifact panel.

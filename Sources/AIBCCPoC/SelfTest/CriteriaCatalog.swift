@@ -180,6 +180,8 @@ enum CriteriaCatalog {
         .init(id: "CR-01", title: "바깥 판정(aib 1.14 check run): aib가 적은 Check만 '· aib' 칩 · 실행 기록·출력 끝 · 확인 명령 실행 버튼 · 점검의 aib가 돌림", blocking: false, requires: ["CR-01a"]),
         .init(id: "DP-01", title: "깊게 시작(aib 1.15 deepen, 실험 E5): 첫 요청 = 명시 호출, 스킬 없는 배럭은 막음, 학습 모드는 그대로", blocking: false, requires: ["DP-01a"]),
         .init(id: "PA-01", title: "병렬 에이전트(aib 1.16 start --parallel): 토글·옛 aib에는 보내지 않음 · 이어하기도 새 에이전트와 같은 옵션·모델", blocking: false, requires: ["PA-01a", "PA-01b", "PA-01c", "PA-01d"]),
+        .init(id: "WH-01", title: "세션 찾아가기(2.13): 열린 곳(tmux·앱·칸)과 여는 버튼 · 한 창의 옛 세션 구분 · WatchTower에서 오는 링크", blocking: false,
+              requires: ["WH-01a", "WH-01b", "WH-01c", "WH-01d", "WH-01e"]),
     ]
 
     /// Reproduction suites for observations that never became bugs (run

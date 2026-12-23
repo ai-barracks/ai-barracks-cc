@@ -34,7 +34,8 @@ struct AgentSuite {
             && workspace.destination == .sessions
         return .make("AG-01b", "⌘N: 분할을 바꾸지 않고 지금 칸에 새 pane 시작·포커스, 있던 터미널은 화면 밖에서 계속 실행",
                      status: ok ? .pass : .fail, cause: .app,
-                     evidence: ["layout": "\(workspace.layout)", "panes": "\(workspace.panes.count)",
+                     evidence: ["took_slot": "\(workspace.panes.first?.id == launched?.id)", "other_ended": "\(first.pane.hasExited)",
+                                "destination": "\(workspace.destination)", "layout": "\(workspace.layout)", "panes": "\(workspace.panes.count)",
                                 "attached": "\(attached)", "focused": "\(focused)"], startedAt: start)
     }
 
@@ -568,7 +569,7 @@ struct AgentSuite {
         if let blocked = model.attentionItems.first?.session {
             model.destination = .files
             model.goTo(blocked, in: barrack)
-            if model.destination != .barrack || model.selectedBarrackID != barrack.id { failures.append("goTo without a terminal → \(model.destination)") }
+            if model.destination != .history || model.pendingSessionID != blocked.id || model.selectedBarrackID != barrack.id { failures.append("goTo without a terminal → \(model.destination)") }
         }
         if let first { model.closePane(id: first.id) }
         for pane in model.panes { model.closePane(id: pane.id) }
