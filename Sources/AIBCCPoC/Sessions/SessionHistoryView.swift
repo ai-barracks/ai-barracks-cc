@@ -300,7 +300,17 @@ private struct SessionDetailView: View {
                 Label("이어받음: \(detail.record.continues)", systemImage: "arrow.turn.down.right")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.teal).lineLimit(1)
             }
-            if detail.record.state == "active" && !SessionHistoryView.running(detail.record, live: live) {
+            if let live, live.pidState != .dead, let owner = workspace.barracks.first(where: { $0.path == barrack }) {
+                SessionPlaceRow(workspace: workspace, live: live, barrack: owner)
+            }
+            if let next = workspace.barracks.first(where: { $0.path == barrack }).flatMap({ workspace.liveness.moved[$0.id]?[detail.record.id] }) {
+                HStack(spacing: Tokens.Spacing.s) {
+                    Label("이 세션을 하던 Claude 창은 지금 다른 세션을 하고 있습니다", systemImage: "arrow.turn.up.right")
+                        .foregroundStyle(Tokens.teal).help("\(next)\n대화가 압축되거나 새로 시작되면 같은 창에서 새 세션 ID가 생깁니다")
+                    Button("그 세션 보기") { workspace.openSessionRecord(next) }.controlSize(.small)
+                }
+                .font(Tokens.Font.meta).lineLimit(1)
+            } else if detail.record.state == "active" && !SessionHistoryView.running(detail.record, live: live) {
                 Label("진행 중 기록이지만 이 맥에서 실행 중이 아님(재시작 등) — 이어서 할 수 있습니다",
                       systemImage: "exclamationmark.circle")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.orange).lineLimit(1)

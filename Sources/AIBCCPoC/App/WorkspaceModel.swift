@@ -532,14 +532,9 @@ extension WorkspaceModel {
             navigate { [weak self] in self?.goTo(session, in: barrack) }
             return nil
         }
-        selectedBarrackID = barrack.id
-        destination = .sessions
-        if let pane = pane(running: session, in: barrack.id) {
-            focusWhenAttached(pane)
-        } else {
-            // No pane runs it here: the barrack's session list shows it.
-            destination = .barrack
-        }
+        // Not in a pane here: its record in History, which says where it is
+        // open (2.12 stopped at the barrack's list of session IDs).
+        show(session: session.id, in: barrack.id)
         if session.state == .done {
             LivenessAck.write(barrackPath: barrack.path, sessionID: session.id, runID: session.runID)
             liveness.refresh()
@@ -665,13 +660,7 @@ extension WorkspaceModel {
         case .export:
             if let path = notice.sessionID { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         case .attention:
-            if let barrack = notice.barrackID { selectedBarrackID = barrack }
-            destination = .sessions
-            if let id = notice.sessionID, let barrack = notice.barrackID,
-               let session = liveness.sessions(of: barrack).first(where: { $0.id == id }),
-               let pane = pane(running: session, in: barrack) {
-                focusWhenAttached(pane)
-            }
+            if let id = notice.sessionID, let barrack = notice.barrackID { show(session: id, in: barrack) }
         }
     }
 

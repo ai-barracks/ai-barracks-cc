@@ -311,6 +311,11 @@ enum AppConstants {
         static let timeout: TimeInterval = 660
     }
 
+    enum Places {
+        /// A tmux server that hangs must not keep "찾는 중…" forever.
+        static let tmuxTimeout: TimeInterval = 5
+    }
+
     enum Handoff {
         /// `aib handoff` preview/write (perl search over the barrack): a
         /// stuck shell must not keep the sheet loading forever.

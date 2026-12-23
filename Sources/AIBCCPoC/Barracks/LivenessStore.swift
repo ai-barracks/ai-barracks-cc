@@ -7,6 +7,8 @@ import Observation
 @Observable
 final class LivenessStore {
     private(set) var sessions: [Barrack.ID: [LiveSession]] = [:]
+    /// Sessions whose Claude process went on to another one: old → new.
+    private(set) var moved: [Barrack.ID: [String: String]] = [:]
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var barracks: [Barrack]
     @ObservationIgnored private var hasLooked = false
@@ -22,9 +24,13 @@ final class LivenessStore {
     }
 
     func refresh() {
-        let snapshot = barracks.reduce(into: [Barrack.ID: [LiveSession]]()) { result, barrack in
-            result[barrack.id] = LivenessReader.read(barrackPath: barrack.path)
+        var snapshot: [Barrack.ID: [LiveSession]] = [:], left: [Barrack.ID: [String: String]] = [:]
+        for barrack in barracks {
+            let all = LivenessReader.read(barrackPath: barrack.path)
+            snapshot[barrack.id] = all.filter { $0.movedTo == nil }
+            left[barrack.id] = Dictionary(all.compactMap { s in s.movedTo.map { (s.id, $0) } }, uniquingKeysWith: { a, _ in a })
         }
+        if left != moved { moved = left }
         let fresh = HealthRules.newlyNeedingAttention(previous: hasLooked ? sessions : nil, current: snapshot)
         hasLooked = true
         if snapshot != sessions { sessions = snapshot }

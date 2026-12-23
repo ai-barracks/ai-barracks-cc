@@ -66,6 +66,10 @@ struct LiveSession: Identifiable, Sendable, Equatable {
     /// this boot): History lets an `active` record no process holds be
     /// continued.
     var pidState: Liveness.PidState = .unknown
+    /// The session its Claude process has now. One process has one session at
+    /// a time; /compact and /clear start the next one in it, and the file of
+    /// the last one stays (2026-12-23: one conversation counted as twelve).
+    var movedTo: String?
 
     /// The ring is for what needs you now. A `blocked` process is waiting
     /// for as long as it lives; a `done` or `crashed` nobody looked at for
@@ -84,8 +88,8 @@ enum LivenessReader {
 
     static func read(barrackPath: String, now: Int = Int(Date().timeIntervalSince1970), bootTime: Int = bootTime) -> [LiveSession] {
         let directory = URL(fileURLWithPath: barrackPath).appendingPathComponent("sessions/.live")
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.pathExtension == "status" }.compactMap { file in
+        let found = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let files: [(LiveSession, String?)] = found.filter { $0.pathExtension == "status" }.compactMap { file in
             guard let data = try? Data(contentsOf: file),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let id = json["session_id"] as? String, let state = json["state"] as? String,
@@ -98,11 +102,27 @@ enum LivenessReader {
                 state: state, event: event, statusTimestamp: timestamp, runID: json["run_id"] as? String ?? "",
                 ack: ack(for: file), now: now, pid: process, staleAfter: staleAfter
             )
-            return LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
-                               cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
-                               updatedAt: timestamp, event: event, pidState: process)
+            let session = LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
+                                      cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
+                                      updatedAt: timestamp, event: event, pidState: process)
+            // Codex's shared server runs several sessions at once: only Claude's.
+            let isClaude = json["source"] as? String == "claude_hook"
+            return (session, isClaude && process == .alive ? "\(pid) \(json["lstart"] as? String ?? "")" : nil)
         }
-        .sorted { $0.ageSeconds < $1.ageSeconds }
+        .sorted { ($0.0.updatedAt, $0.0.id) > ($1.0.updatedAt, $1.0.id) }
+        return markMoved(files)
+    }
+
+    /// Newest first: the first session of a process has it.
+    private static func markMoved(_ sessions: [(LiveSession, String?)]) -> [LiveSession] {
+        var holder: [String: String] = [:]
+        return sessions.map { session, process in
+            guard let process else { return session }
+            guard let now = holder[process] else { holder[process] = session.id; return session }
+            var moved = session
+            moved.movedTo = now
+            return moved
+        }
     }
 
     private static func ack(for statusFile: URL) -> Liveness.Ack? {

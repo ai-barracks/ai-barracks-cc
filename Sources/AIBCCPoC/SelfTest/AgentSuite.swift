@@ -568,7 +568,7 @@ struct AgentSuite {
         if let blocked = model.attentionItems.first?.session {
             model.destination = .files
             model.goTo(blocked, in: barrack)
-            if model.destination != .barrack || model.selectedBarrackID != barrack.id { failures.append("goTo without a terminal → \(model.destination)") }
+            if model.destination != .history || model.pendingSessionID != blocked.id || model.selectedBarrackID != barrack.id { failures.append("goTo without a terminal → \(model.destination)") }
         }
         if let first { model.closePane(id: first.id) }
         for pane in model.panes { model.closePane(id: pane.id) }

@@ -43,6 +43,19 @@ struct GallerySuite {
                 UserDefaults.standard.removeObject(forKey: AppConstants.Files.sortAscendingKey)
             }
         }
+        // Live sessions in History: where each is open (2.13).
+        if let barrack = workspace.selectedBarrack {
+            for session in workspace.liveness.sessions(of: barrack.id).prefix(4) {
+                workspace.show(session: session.id, in: barrack.id)
+                await harness.pause(.seconds(3))
+                if let image = await harness.requestCapture(label: "gallery-place-\(session.id)") { captures.append(image.lastPathComponent) }
+            }
+            if let left = workspace.liveness.moved[barrack.id]?.keys.sorted().first {
+                workspace.show(session: left, in: barrack.id)
+                await harness.pause(.seconds(2))
+                if let image = await harness.requestCapture(label: "gallery-place-moved") { captures.append(image.lastPathComponent) }
+            }
+        }
         // The 주의 list as its popover shows it, in a window of its own.
         let list = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 364, height: 520), styleMask: [.titled], backing: .buffered, defer: false)
         list.isReleasedWhenClosed = false

@@ -221,7 +221,7 @@ enum AgentTeamTests {
     }
 }
 
-private actor SeenCommands {
+actor SeenCommands {
     var all: [String] = []
     func add(_ command: String) { all.append(command) }
 }
