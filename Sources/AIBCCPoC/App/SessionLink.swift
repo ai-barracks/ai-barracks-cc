@@ -1,6 +1,6 @@
 import Foundation
 
-/// `aibcc://session?barrack=<folder>&id=<session>`: aibtw (or a script) shows
+/// `aibcc://session?barrack=<folder>&id=<session>`: WatchTower (or a script) shows
 /// one session here. It only moves the view: nothing is started, attached or
 /// changed, and an open edit is asked about as with any other move.
 enum SessionLink {

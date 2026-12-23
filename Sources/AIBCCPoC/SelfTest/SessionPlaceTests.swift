@@ -1,7 +1,7 @@
 import Foundation
 
 /// CommandCenter 2.13: where a live session is open, sessions a Claude
-/// process has left, and links from aibtw. The process table and tmux are
+/// process has left, and links from WatchTower. The process table and tmux are
 /// made up here; no process is started or signalled.
 @MainActor
 enum SessionPlaceTests {
