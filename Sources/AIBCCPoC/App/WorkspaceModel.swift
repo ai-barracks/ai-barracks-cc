@@ -660,7 +660,10 @@ extension WorkspaceModel {
         case .export:
             if let path = notice.sessionID { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         case .attention:
-            if let id = notice.sessionID, let barrack = notice.barrackID { show(session: id, in: barrack) }
+            guard let barrack = notice.barrackID else { return }
+            if let id = notice.sessionID { return show(session: id, in: barrack) }
+            selectedBarrackID = barrack
+            destination = .sessions
         }
     }
 

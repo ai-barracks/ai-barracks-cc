@@ -38,7 +38,7 @@ enum SelfTestProbe {
             print(found)
             var place = found
             if case let .guess(inner, _) = found { place = inner }
-            if case let .tmux(tmux) = place { print(tmux.attachCommand ?? (tmux.isSocketMissing ? "revive: " + tmux.reviveCommand : "no command")) }
+            if case let .tmux(tmux) = place { print(tmux.attachCommand ?? (tmux.canRevive ? "revive: " + tmux.reviveCommand : "no command")) }
             done.signal()
         }
         done.wait()

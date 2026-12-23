@@ -70,6 +70,8 @@ struct LiveSession: Identifiable, Sendable, Equatable {
     /// a time; /compact and /clear start the next one in it, and the file of
     /// the last one stays (2026-12-23: one conversation counted as twelve).
     var movedTo: String?
+    /// aib's `lstart`: with the pid, the process and not only its number.
+    var processStart = ""
 
     /// The ring is for what needs you now. A `blocked` process is waiting
     /// for as long as it lives; a `done` or `crashed` nobody looked at for
@@ -97,17 +99,20 @@ enum LivenessReader {
             else { return nil }
             let pid = Int32(json["pid"] as? Int ?? 0)
             let event = json["event"] as? String ?? ""
-            let process = pidState(pidState(pid), statusTimestamp: timestamp, bootTime: bootTime)
+            let started = json["lstart"] as? String ?? ""
+            var process = pidState(pidState(pid), statusTimestamp: timestamp, bootTime: bootTime)
+            // The number belongs to another process by now (aib checks the same).
+            if process == .alive, !ProcessTree.isSame(started, ProcessTree.started(pid)) { process = .dead }
             let folded = Liveness.fold(
                 state: state, event: event, statusTimestamp: timestamp, runID: json["run_id"] as? String ?? "",
                 ack: ack(for: file), now: now, pid: process, staleAfter: staleAfter
             )
             let session = LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
                                       cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
-                                      updatedAt: timestamp, event: event, pidState: process)
+                                      updatedAt: timestamp, event: event, pidState: process, processStart: started)
             // Codex's shared server runs several sessions at once: only Claude's.
             let isClaude = json["source"] as? String == "claude_hook"
-            return (session, isClaude && process == .alive ? "\(pid) \(json["lstart"] as? String ?? "")" : nil)
+            return (session, isClaude && process == .alive ? "\(pid) \(started)" : nil)
         }
         .sorted { ($0.0.updatedAt, $0.0.id) > ($1.0.updatedAt, $1.0.id) }
         return markMoved(files)

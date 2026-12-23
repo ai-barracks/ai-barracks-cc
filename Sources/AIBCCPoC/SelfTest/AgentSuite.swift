@@ -34,7 +34,8 @@ struct AgentSuite {
             && workspace.destination == .sessions
         return .make("AG-01b", "⌘N: 분할을 바꾸지 않고 지금 칸에 새 pane 시작·포커스, 있던 터미널은 화면 밖에서 계속 실행",
                      status: ok ? .pass : .fail, cause: .app,
-                     evidence: ["layout": "\(workspace.layout)", "panes": "\(workspace.panes.count)",
+                     evidence: ["took_slot": "\(workspace.panes.first?.id == launched?.id)", "other_ended": "\(first.pane.hasExited)",
+                                "destination": "\(workspace.destination)", "layout": "\(workspace.layout)", "panes": "\(workspace.panes.count)",
                                 "attached": "\(attached)", "focused": "\(focused)"], startedAt: start)
     }
 
