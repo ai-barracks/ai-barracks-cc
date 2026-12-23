@@ -90,6 +90,9 @@ private struct Evidence: View {
         }
         HStack(spacing: Tokens.Spacing.m) {
             if let source = change.item?.source ?? change.session?.source { QuietButton(title: "기록 열기", symbol: "doc.text") { Actions.openRecord(change.path, source) } }
+            if Actions.commandCenter != nil, let session = change.session?.id ?? change.item?.session {
+                QuietButton(title: "세션으로 가기", symbol: "terminal", help: "CommandCenter에서 이 세션과 열린 곳을 봅니다") { Actions.openInCommandCenter(change.path, session) }
+            }
             if let id = change.item?.id { QuietButton(title: "@\(id) 복사", symbol: "number", help: "에이전트에게 이 항목을 가리킬 때 씁니다") { Actions.copy("@\(id)") } }
         }
     }

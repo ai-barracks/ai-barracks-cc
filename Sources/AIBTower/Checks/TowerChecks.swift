@@ -127,6 +127,9 @@ struct TowerChecks {
         expect(ActivityLabel.text(.waiting, since: nil, now: Fixture.now) == "입력 대기 · 시각 없음", "시각을 몰라도 상태는 말한다")
         let old = await AibItems.isOn { _ in (#"{"schema":1,"recall":"off"}"#, 0) }
         expect(on == true && old == nil, "표식 스위치: 켜짐과 모름을 구분한다")
+        let link = Actions.sessionLink("/b/한글 & 공백", "claude-1")
+        let parts = link.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+        expect(link?.scheme == "aibcc" && link?.host() == "session" && parts?.queryItems?.map(\.value) == ["/b/한글 & 공백", "claude-1"], "CommandCenter로 가는 링크", "\(String(describing: link))")
         expect(AibItems.readCommand == "AIB_NO_UPDATE_CHECK=1 AIB_NO_PROMPT=1 aib items --all --json --days 14", "읽기 명령", AibItems.readCommand)
     }
 }

@@ -28,8 +28,10 @@ struct DecisionRow: View {
                 if let source = decision.record?.source ?? decision.session?.source {
                     QuietButton(title: "기록 열기", symbol: "doc.text") { Actions.openRecord(decision.path, source) }
                 }
-                if Actions.commandCenter != nil {
-                    QuietButton(title: "CommandCenter", symbol: "terminal", help: "터미널에서 이어가기") { Actions.openCommandCenter() }
+                if Actions.commandCenter != nil, let session = decision.record?.session ?? decision.session?.id {
+                    QuietButton(title: "세션으로 가기", symbol: "terminal", help: "CommandCenter에서 이 세션과 열린 곳을 봅니다") {
+                        Actions.openInCommandCenter(decision.path, session)
+                    }
                 }
             }
         }

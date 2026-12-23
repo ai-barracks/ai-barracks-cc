@@ -70,9 +70,19 @@ enum Actions {
 
     static var commandCenter: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: TowerInfo.commandCenterID) }
 
-    static func openCommandCenter() {
-        guard let url = commandCenter else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    /// CommandCenter shows this session: the pane that runs it, or its record
+    /// and where it is open (2.13; an older one just comes to the front). Sent
+    /// to that app by name: another app may claim the same scheme.
+    static func openInCommandCenter(_ barrack: String, _ session: String) {
+        guard let app = commandCenter, let link = sessionLink(barrack, session) else { return }
+        NSWorkspace.shared.open([link], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    nonisolated static func sessionLink(_ barrack: String, _ session: String) -> URL? {
+        var parts = URLComponents()
+        (parts.scheme, parts.host) = ("aibcc", "session")
+        parts.queryItems = [URLQueryItem(name: "barrack", value: barrack), URLQueryItem(name: "id", value: session)]
+        return parts.url
     }
 
     /// Pasted into the agent's conversation, it says which question this answers.
