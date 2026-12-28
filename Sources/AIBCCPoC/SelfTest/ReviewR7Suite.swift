@@ -22,49 +22,49 @@ struct ReviewR7Suite {
     }
 
     /// R7-01a: an app update kept talking to the daemon the old build left
-    /// running. A daemon that does not answer HELLO is replaced when idle,
-    /// kept (and reported) while it holds live sessions; meanwhile its
-    /// FAILURE for refused input does not end a pane.
+    /// running. A daemon that does not answer HELLO is replaced when it holds
+    /// nothing, kept while it holds sessions (and reported while one is live),
+    /// left alone when it does not even list them; meanwhile its FAILURE for
+    /// refused input does not end a pane.
     private func daemonUpgrade() async -> TestResult {
         let start = ContinuousClock.now
         var failures: [String] = []
         let directory = URL(fileURLWithPath: "/tmp").appendingPathComponent("aibcc-r7-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: directory) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        guard let fixtures = Bundle.main.resourceURL?.appendingPathComponent(AppConstants.Paths.fixturesDirectory),
-              let daemon = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(AppConstants.Daemon.executableName)
+        guard let daemon = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(AppConstants.Daemon.executableName)
         else { return result("R7-01a", "이전 데몬 교체", ["no bundle"], start) }
         let socket = directory.appendingPathComponent("d.sock").path
         let backend = DaemonBackend(socketPath: socket, executable: daemon)
-        let legacy = { (alive: Int) -> Process? in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: AppConstants.Paths.python)
-            process.arguments = [fixtures.appendingPathComponent("legacy_ptyd.py").path, socket, "\(alive)"]
-            guard (try? process.run()) != nil else { return nil }
-            for _ in 0 ..< 50 where !FileManager.default.fileExists(atPath: socket) { usleep(50_000) }
-            return process
+        // What it holds decides: live sessions are the user's work, an ended
+        // one still has its last output, and no answer is not "no session".
+        let kept: [(String, Int, [String], DaemonBackend.Upgrade)] = [
+            ("busy", 1, [], .outdated(sessions: 1)), ("ended", 0, ["--ended=1"], .outdated(sessions: 0)), ("silent", -1, [], .unconfirmed),
+        ]
+        for (name, alive, options, expected) in kept {
+            let backend = DaemonBackend(socketPath: "\(socket)-\(name)", executable: daemon)
+            let old = LegacyDaemon.start(at: backend.socketPath, alive: alive, options)
+            let upgrade = await Task.detached { backend.upgradeIfOutdated() }.value
+            if upgrade != expected { failures.append("\(name) \(upgrade)") }
+            if old?.isRunning != true { failures.append("\(name) daemon stopped") }
+            LegacyDaemon.stop(old)
+            backend.shutdownSessions()
         }
-        // Busy: its sessions are the user's work, so it stays.
-        let busy = legacy(1)
-        let kept = await Task.detached { backend.upgradeIfOutdated() }.value
-        if kept != .outdated(sessions: 1) { failures.append("busy \(kept)") }
-        if busy?.isRunning != true { failures.append("busy daemon stopped") }
-        busy?.terminate()
-        busy?.waitUntilExit()
-        try? FileManager.default.removeItem(atPath: socket)
-        // Idle: replaced by this build's daemon.
-        let idle = legacy(0)
+        // Idle: replaced by this build's daemon, once it has really quit. A
+        // terminal opened on one about to quit would end with it.
+        let idle = LegacyDaemon.start(at: socket, alive: 0, ["--grace=4"])
         let replaced = await Task.detached { backend.upgradeIfOutdated() }.value
         let revision = await Task.detached { backend.revision() }.value
         if replaced != .replaced || revision != PtyProtocol.revision { failures.append("idle \(replaced) revision \(revision)") }
-        idle?.waitUntilExit()
+        if idle?.isRunning != false { failures.append("idle daemon still quitting") }
+        LegacyDaemon.stop(idle)
         backend.shutdownSessions()
         // The old daemon's refusal reads as a warning.
         if case .inputRefused = DaemonSession.event(forFailure: "input refused: the program is not reading its input") {} else {
             failures.append("legacy refusal ends the pane")
         }
         if case .failed = DaemonSession.event(forFailure: "unknown session") {} else { failures.append("real failure hidden") }
-        return result("R7-01a", "업데이트 후 남은 이전 데몬: 세션 없으면 교체, 있으면 유지·알림, 이전 데몬의 입력 거부는 경고", failures, start)
+        return result("R7-01a", "업데이트 후 남은 이전 데몬: 세션 없으면 꺼진 뒤 교체, 있으면(끝난 것도) 유지, 답이 없으면 그대로, 이전 데몬의 입력 거부는 경고", failures, start)
     }
 
     /// R7-01b: shapes the r6 guards still let through.

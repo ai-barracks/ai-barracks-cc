@@ -75,12 +75,19 @@ struct BarrackSidebar: View {
                                                              set: { if !$0 { workspace.barrackToRemove = nil } })) {
             Button("목록에서 제거", role: .destructive) { workspace.removeConfirmedBarrack() }
         } message: {
-            Text("aib barracks remove — 파일은 지우지 않고 ~/.aib/barracks.json 목록에서만 뺍니다. 다시 추가하면 돌아옵니다.")
+            Text("aib barracks remove — 파일은 지우지 않고 ~/.aib/barracks.json 목록에서만 뺍니다. 다시 추가하면 돌아옵니다." + removeWarning)
         }
     }
 
     private var removeTitle: String {
         "\(workspace.barrackToRemove?.name ?? "") 배럭을 목록에서 뺄까요?"
+    }
+
+    /// Removing a barrack does not end what runs in it, and nothing here
+    /// shows it any more.
+    private var removeWarning: String {
+        let running = workspace.barrackToRemove.map { workspace.liveTerminalCount(of: $0.id) } ?? 0
+        return running > 0 ? "\n실행 중인 터미널 \(running)개는 계속 돕니다. 끝내려면 먼저 닫으세요." : ""
     }
 
     private func count(for destination: Destination, _ barrack: Barrack) -> Int? {
