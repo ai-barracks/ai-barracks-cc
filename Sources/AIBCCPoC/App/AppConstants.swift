@@ -362,6 +362,8 @@ enum AppConstants {
     enum Git {
         /// Changes listed in the Git destination (the counts cover all).
         static let visibleChanges = 200
+        /// Filter names listed before the Git screen reads a repository.
+        static let visibleFilters = 8
     }
 
     enum CodexHooks {

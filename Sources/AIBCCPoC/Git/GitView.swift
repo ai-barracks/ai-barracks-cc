@@ -9,6 +9,8 @@ struct GitView: View {
     /// Bumped on any file event in the barrack.
     var changes = 0
     @State private var info = GitRepository.Info()
+    /// The repository's own filters, not read past until the user agrees.
+    @State private var question: GitRepository.Question?
     @State private var message = ""
     @State private var busy = false
     @State private var result: GitRepository.Outcome?
@@ -19,21 +21,24 @@ struct GitView: View {
 
     private var repository: GitRepository { GitRepository(directory: barrack.path) }
 
-    enum Phase: Equatable { case loading, repository, notRepository }
+    enum Phase: Equatable { case loading, asking, repository, notRepository }
 
     /// GT-02a: the empty Info a load starts from is "loading", not "not a
     /// repository", until info for this barrack has arrived.
-    static func phase(shownFor: String?, barrackID: String, info: GitRepository.Info) -> Phase {
+    static func phase(shownFor: String?, barrackID: String, info: GitRepository.Info, question: GitRepository.Question? = nil) -> Phase {
         guard shownFor == barrackID else { return .loading }
+        guard question == nil else { return .asking }
         return info.isRepo ? .repository : .notRepository
     }
 
     var body: some View {
         Group {
-            switch Self.phase(shownFor: shownFor, barrackID: barrack.id, info: info) {
+            switch Self.phase(shownFor: shownFor, barrackID: barrack.id, info: info, question: question) {
             case .loading:
                 ProgressView("불러오는 중…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .asking:
+                if let question { GitFilterQuestion(question: question) { allow(question) } }
             case .repository:
                 content
             case .notRepository:
@@ -55,7 +60,7 @@ struct GitView: View {
     /// (`git init`, no commit). A folder git refuses to read shows why.
     private var notRepository: some View {
         ContentUnavailableView {
-            Label("Git 저장소가 아닙니다", systemImage: "arrow.triangle.branch")
+            Label(info.canInitialize ? "Git 저장소가 아닙니다" : "Git 정보를 읽지 못했습니다", systemImage: "arrow.triangle.branch")
         } description: {
             if info.canInitialize {
                 Text("이 배럭은 git으로 관리되지 않습니다. 저장소로 만들면 변경·커밋·push를 여기서 합니다.")
@@ -193,12 +198,22 @@ struct GitView: View {
         }
     }
 
+    /// Every refresh, the file watcher's too, checks the filters first.
     private func reload() async {
         let target = barrack.id
-        let loaded = await repository.info()
+        let reading = await repository.reading(allowed: GitFilterConsent.fingerprint(for: barrack.path))
         // A barrack switch cancels the .task load; its stale result must not land.
         guard !Task.isCancelled else { return }
-        info = loaded
+        switch reading {
+        case let .info(loaded): (info, question) = (loaded, nil)
+        case let .ask(asked): (info, question) = (GitRepository.Info(), asked)
+        }
         shownFor = target
+    }
+
+    /// Agrees to the settings that were on screen: changed since, they are asked about again.
+    private func allow(_ question: GitRepository.Question) {
+        GitFilterConsent.allow(question.fingerprint, for: barrack.path)
+        Task { await reload() }
     }
 }
