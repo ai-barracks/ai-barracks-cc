@@ -5,6 +5,7 @@ import SwiftUI
 struct MainView: View {
     @Bindable var workspace: WorkspaceModel
     let artifacts: ArtifactStore
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         NavigationSplitView {
@@ -60,6 +61,7 @@ struct MainView: View {
             artifacts.watch(root: workspace.selectedBarrack?.url)
         }
         .task {
+            workspace.showMainWindow = { openWindow(id: "main") }
             ShortcutCenter.install(workspace: workspace)
             AppUpdater.shared.startAutomaticChecks()
             await FirstRunSheet.offerIfNeeded(workspace)

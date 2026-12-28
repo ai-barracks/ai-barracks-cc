@@ -53,6 +53,7 @@ extension WorkspaceModel {
 
     func show(session id: String, in barrackID: Barrack.ID) {
         selectedBarrackID = barrackID
+        lastShownSession = id
         if let live = liveness.sessions(of: barrackID).first(where: { $0.id == id }), live.pidState != .dead, let pane = pane(running: live, in: barrackID) {
             selectPane(id: pane.id)
         } else {

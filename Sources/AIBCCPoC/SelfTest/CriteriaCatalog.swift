@@ -103,6 +103,8 @@ enum CriteriaCatalog {
         .init(id: "MD-08", title: "문서 표시에서 aib 메타데이터 주석 숨김", blocking: false, requires: ["MD-08a"]),
         .init(id: "AG-01", title: "⌘N 에이전트 시작(aib start)", blocking: false, requires: ["AG-01a", "AG-01b", "AG-01c"]),
         .init(id: "AT-01", title: "⌘⇧A 주의 항목 이동·done 확인", blocking: false, requires: ["AT-01a", "AT-01b", "AT-01c"]),
+        .init(id: "AT-02", title: "⌘⇧A는 주의 목록 순서대로, 보고 있는 세션에 머물지 않음", blocking: false, requires: ["AT-02a"]),
+        .init(id: "NC-02", title: "알림에 작업 이름, 누르면 그 세션으로", blocking: false, requires: ["NC-02a", "NC-02b", "NC-02c"]),
         .init(id: "SK-01", title: "Skills·Council 목적지", blocking: false, requires: ["SK-01a"]),
         .init(id: "SR-01", title: "세션 기록·봉인·Continue(v1 패리티 B1~B3)", blocking: false,
               requires: ["SR-01a", "SR-01b", "SR-01c", "SR-01d"]),

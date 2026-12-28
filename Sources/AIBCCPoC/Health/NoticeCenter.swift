@@ -20,6 +20,29 @@ struct AppNotice: Identifiable, Sendable {
     let actionLabel: String?
     let barrackID: String?
     let sessionID: String?
+    /// Where clicking the macOS notification leads; nil: only to the app.
+    var target: NoticeTarget? = nil
+}
+
+/// The session a notification is about, carried in the notification itself: it
+/// may be clicked long after, or start the app.
+struct NoticeTarget: Equatable, Sendable {
+    let barrackID: String
+    let sessionID: String
+    /// Its process was running when this was told. Gone by the click, the
+    /// session has ended or its terminal was closed.
+    let wasRunning: Bool
+}
+
+extension NoticeTarget {
+    private enum Key { static let barrack = "barrack", session = "session", running = "running" }
+
+    var userInfo: [String: Any] { [Key.barrack: barrackID, Key.session: sessionID, Key.running: wasRunning] }
+
+    init?(userInfo: [AnyHashable: Any]) {
+        guard let barrack = userInfo[Key.barrack] as? String, let session = userInfo[Key.session] as? String else { return nil }
+        self.init(barrackID: barrack, sessionID: session, wasRunning: userInfo[Key.running] as? Bool ?? true)
+    }
 }
 
 @MainActor
@@ -27,11 +50,23 @@ struct AppNotice: Identifiable, Sendable {
 final class NoticeCenter {
     private(set) var notices: [AppNotice] = []
     @ObservationIgnored private let native: Bool
+    /// A macOS notification was clicked. Set once the saved layout is back:
+    /// the click that started the app is handed over after that.
+    @ObservationIgnored var onClick: ((NoticeTarget?) -> Void)?
+    /// macOS keeps no reference to its delegate.
+    @ObservationIgnored private var responder: NoticeResponder?
 
     /// Self-test runs never ask for notification permission.
     init(native: Bool = !CommandLine.arguments.contains { $0.hasPrefix("--selftest") }) {
         self.native = native
         if native {
+            // Before the app has finished launching, or macOS drops the click that started it.
+            let responder = NoticeResponder { [weak self] target, id in
+                if let id { self?.dismiss(id) }
+                self?.onClick?(target)
+            }
+            self.responder = responder
+            UNUserNotificationCenter.current().delegate = responder
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
     }
@@ -42,6 +77,7 @@ final class NoticeCenter {
             let content = UNMutableNotificationContent()
             content.title = notice.title
             content.body = notice.body
+            content.userInfo = notice.target?.userInfo ?? [:]
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice.id.uuidString,
                                                                          content: content, trigger: nil))
         }
@@ -54,5 +90,33 @@ final class NoticeCenter {
 
     func dismiss(_ id: UUID) {
         notices.removeAll { $0.id == id }
+    }
+}
+
+/// Hears from macOS about the app's notifications.
+final class NoticeResponder: NSObject, UNUserNotificationCenterDelegate, Sendable {
+    /// With no delegate macOS shows a notification of the app in front as
+    /// asked; with one that says nothing it stays silent. As before: shown.
+    static let presentation: UNNotificationPresentationOptions = [.banner, .list, .sound]
+
+    private let onClick: @MainActor @Sendable (NoticeTarget?, UUID?) -> Void
+
+    init(onClick: @escaping @MainActor @Sendable (NoticeTarget?, UUID?) -> Void) {
+        self.onClick = onClick
+    }
+
+    func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler(Self.presentation)
+    }
+
+    func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            let request = response.notification.request
+            let target = NoticeTarget(userInfo: request.content.userInfo), id = UUID(uuidString: request.identifier)
+            Task { @MainActor [onClick] in onClick(target, id) }
+        }
+        completionHandler()
     }
 }

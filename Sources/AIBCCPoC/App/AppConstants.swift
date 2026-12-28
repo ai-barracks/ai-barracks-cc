@@ -123,6 +123,11 @@ enum AppConstants {
         static let interval: TimeInterval = 30
         static let toastLifetime: Duration = .seconds(10)
         static let maxToasts = 4
+        /// The part of a session's file read for its task (in the first lines).
+        static let taskHeadBytes = 64 * 1024
+        /// How long a clicked notification waits for terminals restored at launch.
+        static let attachWait: Duration = .seconds(5)
+        static let attachPoll: Duration = .milliseconds(100)
     }
 
     enum Documents {
