@@ -8,8 +8,10 @@ enum KeptSessions: Equatable {
     /// Running terminals of barracks missing from the list, by folder.
     case away([String: Int])
 
-    init(_ kept: SavedWorkspace?, running: Set<UUID>) {
-        let counts = (kept?.grids ?? [:]).mapValues { grid in grid.panes.filter { running.contains($0.session) }.count }
+    /// A kept pane of a `listed` barrack is not told here: it is on screen and says itself that it could not connect.
+    init(_ kept: SavedWorkspace?, running: Set<UUID>, listed: Set<String>) {
+        let counts = (kept?.grids ?? [:]).filter { !listed.contains($0.key) }
+            .mapValues { grid in grid.panes.filter { running.contains($0.session) }.count }
             .filter { $0.value > 0 }
         self = counts.isEmpty ? .none : .away(counts)
     }
@@ -20,7 +22,7 @@ extension WorkspaceModel {
     func announceDaemon() {
         if case let .outdated(count)? = daemon?.upgrade, count > 0 {
             postDaemon("이전 버전 PTY 데몬이 세션 \(count)개를 유지 중",
-                       "그 세션들이 모두 끝나면(또는 설정 → 세션 모두 종료) 다음 실행부터 새 데몬을 씁니다.")
+                       "그 세션들이 모두 끝나면(또는 에이전트 메뉴 → 세션 모두 종료…) 다음 실행부터 새 데몬을 씁니다.")
         }
         switch keptSessions {
         case .none: break

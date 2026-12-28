@@ -13,7 +13,7 @@ struct DaemonBackend: Sendable {
 
     enum Upgrade: Equatable, Sendable {
         case current
-        /// An older daemon held no live session and was replaced.
+        /// An older daemon held no session and was replaced.
         case replaced
         /// An older daemon keeps `sessions` live sessions; it is replaced
         /// once they are all ended.
@@ -87,16 +87,16 @@ struct DaemonBackend: Sendable {
         return welcome.revision
     }
 
-    /// An older daemon left running by an earlier app build: replaced at
-    /// once if it holds no live session, else kept (its sessions are the
-    /// user's work) and reported.
+    /// An older daemon left running by an earlier app build: replaced if it
+    /// holds no session, else kept. Live sessions are the user's work (and are
+    /// reported); an ended one has its last output nowhere else.
     func upgradeIfOutdated() -> Upgrade {
         guard revision() < PtyProtocol.revision else { return .current }
         guard let sessions = listSessions() else { return .unconfirmed }
-        let alive = sessions.filter(\.alive).count
-        guard alive == 0 else { return .outdated(sessions: alive) }
+        guard sessions.isEmpty else { return .outdated(sessions: sessions.filter(\.alive).count) }
         shutdownSessions()
-        let deadline = Date().addingTimeInterval(AppConstants.Daemon.startTimeout)
+        // Until it is gone it still takes new terminals, and ends them when it quits.
+        let deadline = Date().addingTimeInterval(AppConstants.Daemon.quitTimeout)
         while isReachable, Date() < deadline { usleep(AppConstants.Daemon.startPollMicroseconds) }
         return ensureRunning() && revision() >= PtyProtocol.revision ? .replaced : .outdated(sessions: 0)
     }

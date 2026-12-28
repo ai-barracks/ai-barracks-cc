@@ -78,7 +78,8 @@ final class WorkspaceModel {
     /// What the launch-time reattach did (self-test environment evidence).
     @ObservationIgnored private(set) var restoreSummary = "not attempted"
     /// Saved panes this launch does not show: all of them when the daemon's
-    /// list failed (Codex r4), else those of barracks missing from the list.
+    /// list failed (Codex r4), else those of barracks missing from the list
+    /// and those that could not connect.
     /// Every save keeps referring to them, so a later launch reattaches
     /// instead of killing them as orphans.
     @ObservationIgnored private var keptLayouts: SavedWorkspace?
@@ -336,8 +337,6 @@ final class WorkspaceModel {
             return nil
         }
         let known = Set(sessions.map(\.id))
-        keptLayouts = saved.unlisted(except: Set(barracks.map(\.id)), known: known)
-        keptSessions = KeptSessions(keptLayouts, running: Set(sessions.filter(\.alive).map(\.id)))
         // Sessions no saved pane refers to were orphaned (e.g. a kill lost
         // in a crash); nothing can ever attach to them again.
         let referenced = Set(saved.grids.values.flatMap(\.panes).map(\.session))
@@ -360,8 +359,10 @@ final class WorkspaceModel {
         }
         grids = restored
         let savedPanes = saved.grids.values.map(\.panes.count).reduce(0, +)
-        let attachedPanes = restored.values.flatMap(\.panes).filter { $0.remote.map { known.contains($0.id) } ?? false }
-        restoreSummary = "saved=\(savedPanes) attached=\(attachedPanes.count) grids=\(restored.count) "
+        let attached = Set(restored.values.flatMap(\.panes).compactMap { $0.remote?.id })
+        keptLayouts = saved.only(known.subtracting(attached))
+        keptSessions = KeptSessions(keptLayouts, running: Set(sessions.filter(\.alive).map(\.id)), listed: Set(barracks.map(\.id)))
+        restoreSummary = "saved=\(savedPanes) attached=\(attached.count) grids=\(restored.count) "
             + "orphans_killed=\(orphans.count)"
         return saved.selectedBarrackID.flatMap { selected in barracks.first { $0.id == selected }?.id }
     }
