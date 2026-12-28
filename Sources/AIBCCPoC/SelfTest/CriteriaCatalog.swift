@@ -154,6 +154,7 @@ enum CriteriaCatalog {
         .init(id: "HS-04", title: "기록: 재시작으로 남은 active 세션도 Continue", blocking: false, requires: ["HS-04a"]),
         .init(id: "OV-02", title: "Info 규칙 수가 RULES.md 전체와 일치", blocking: false, requires: ["OV-02a"]),
         .init(id: "BA-01", title: "배럭 추가·제거·새로 고침 = v1(aib init / barracks remove / refresh)", blocking: false, requires: ["BA-01a"]),
+        .init(id: "BA-02", title: "배럭 추가 전에 그 폴더가 실행할 수 있는 것을 이름만 보여 줌", blocking: false, requires: ["BA-02a"]),
         .init(id: "GT-01", title: "Git 상태·커밋·push = v1 + 모노레포 커밋 격리", blocking: false, requires: ["GT-01a", "GT-01b"]),
         .init(id: "GT-02", title: "Git 화면: 이 배럭 정보가 오기 전에는 '불러오는 중'(저장소 아님 깜빡임 없음)", blocking: false, requires: ["GT-02a"]),
         .init(id: "GT-03", title: "Git 저장소가 아닌 배럭: Git 화면에서 저장소 만들기(커밋 없음, 다른 저장소 안·git 거부 시 만들지 않음)", blocking: false, requires: ["GT-03a"]),

@@ -359,6 +359,15 @@ enum AppConstants {
         static let gcInterval: TimeInterval = 60
     }
 
+    enum Barracks {
+        /// A settings file larger than this is not read when a folder is added.
+        static let commandFileLimit = 1 << 20
+        /// Names (hooks, MCP servers) listed from one file.
+        static let commandNames = 8
+        /// While a path is typed, the folders on the way are not looked into.
+        static let commandDelay: Duration = .milliseconds(200)
+    }
+
     enum Git {
         /// Changes listed in the Git destination (the counts cover all).
         static let visibleChanges = 200

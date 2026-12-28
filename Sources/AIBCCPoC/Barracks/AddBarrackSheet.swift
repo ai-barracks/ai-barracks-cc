@@ -36,6 +36,14 @@ struct AddBarrackSheet: View {
     /// aib 1.13: after making it, start Claude with the audit's request
     /// (the agent proposes Purpose, Done Criteria, check…; the person adopts).
     @State private var setupWithAgent = false
+    /// What the folder may run once an agent starts in it.
+    @State private var commands: [BarrackCommands.Found] = []
+
+    /// `path`: already filled in (the screen gallery).
+    init(workspace: WorkspaceModel, path: String = "") {
+        self.workspace = workspace
+        _path = State(initialValue: path)
+    }
 
     private var trimmed: String { path.trimmingCharacters(in: .whitespaces) }
     private var expanded: String { (trimmed as NSString).expandingTildeInPath }
@@ -56,6 +64,7 @@ struct AddBarrackSheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
+                    if !commands.isEmpty { BarrackCommandsBox(found: commands) }
                     if trimmed.isEmpty {
                         Text("새 폴더를 고르면 배럭을 만들고, 이미 배럭인 폴더(agent.yaml 있음)를 고르면 목록에만 등록합니다.")
                             .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
@@ -98,6 +107,7 @@ struct AddBarrackSheet: View {
             guard !Task.isCancelled, preview == nil, !previewing else { return }
             await loadPreview()
         }
+        .task(id: expanded) { await findCommands() }
         .onChange(of: options) { preview = nil }
         .onChange(of: doneText) { preview = nil }
     }
@@ -275,6 +285,16 @@ struct AddBarrackSheet: View {
         panel.canCreateDirectories = true
         panel.prompt = "선택"
         if panel.runModal() == .OK, let url = panel.url { path = url.path }
+    }
+
+    private func findCommands() async {
+        commands = []
+        guard !trimmed.isEmpty else { return }
+        try? await Task.sleep(for: AppConstants.Barracks.commandDelay)
+        guard !Task.isCancelled else { return }
+        let folder = URL(fileURLWithPath: expanded)
+        let found = await Task.detached { BarrackCommands.found(in: folder) }.value
+        if !Task.isCancelled { commands = found }
     }
 
     private func resetResults() {
