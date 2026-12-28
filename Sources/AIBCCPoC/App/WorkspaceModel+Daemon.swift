@@ -22,7 +22,7 @@ extension WorkspaceModel {
     func announceDaemon() {
         if case let .outdated(count)? = daemon?.upgrade, count > 0 {
             postDaemon("이전 버전 PTY 데몬이 세션 \(count)개를 유지 중",
-                       "그 세션들이 모두 끝나면(또는 에이전트 메뉴 → 세션 모두 종료…) 다음 실행부터 새 데몬을 씁니다.")
+                       "그 칸들을 모두 닫으면(또는 에이전트 메뉴 → 세션 모두 종료…) 다음 실행부터 새 데몬을 씁니다.")
         }
         switch keptSessions {
         case .none: break
