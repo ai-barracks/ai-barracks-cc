@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Stand-in for a revision-1 PTY daemon (2.0.0-beta.1) for the R7-01a
-self-test: it never answers HELLO, answers LIST with ALIVE live sessions,
-and exits (removing its socket) on SHUTDOWN.
+self-test: it never answers HELLO, answers LIST with ALIVE live sessions
+(a negative ALIVE: never answers LIST either), and exits (removing its
+socket) on SHUTDOWN.
 usage: legacy_ptyd.py SOCKET ALIVE
 """
 
@@ -31,7 +32,7 @@ def serve(conn, sessions, server, path):
                 if len(buffer) < HEADER.size + length:
                     break
                 buffer = buffer[HEADER.size + length:]
-                if kind == LIST:
+                if kind == LIST and sessions is not None:
                     payload = json.dumps(sessions).encode()
                     conn.sendall(HEADER.pack(SESSIONS, bytes(16), len(payload)) + payload)
                 elif kind == SHUTDOWN:
@@ -50,7 +51,7 @@ def main():
     server.bind(path)
     server.listen(8)
     sessions = [{"id": str(uuid.uuid4()).upper(), "pid": os.getpid(), "alive": True, "startedAt": 0.0}
-                for _ in range(alive)]
+                for _ in range(alive)] if alive >= 0 else None
     while True:
         conn, _ = server.accept()
         if not serve(conn, sessions, server, path):

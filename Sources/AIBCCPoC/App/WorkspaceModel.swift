@@ -1,6 +1,7 @@
 import AppKit
 import GhosttyTerminal
 import Observation
+import PtyProtocol
 
 /// What the center shows for the selected barrack (spec §4 destinations).
 enum Destination: String, CaseIterable, Identifiable, Sendable {
@@ -76,10 +77,13 @@ final class WorkspaceModel {
     @ObservationIgnored private var lastFocusedPaneID: UUID?
     /// What the launch-time reattach did (self-test environment evidence).
     @ObservationIgnored private(set) var restoreSummary = "not attempted"
-    /// The saved layout whose sessions could not be confirmed (the daemon's
-    /// list failed): every save keeps referring to them, so the next launch
-    /// reattaches instead of killing them as orphans (Codex r4).
-    @ObservationIgnored private var unconfirmed: SavedWorkspace?
+    /// Saved panes this launch does not show: all of them when the daemon's
+    /// list failed (Codex r4), else those of barracks missing from the list.
+    /// Every save keeps referring to them, so a later launch reattaches
+    /// instead of killing them as orphans.
+    @ObservationIgnored private var keptLayouts: SavedWorkspace?
+    /// What the launch must tell the user about them (+Daemon).
+    @ObservationIgnored private(set) var keptSessions: KeptSessions = .none
     @ObservationIgnored private var pendingPersist: Task<Void, Never>?
     var isArtifactPanelVisible = true
     var destination: Destination = .sessions
@@ -153,11 +157,7 @@ final class WorkspaceModel {
         selectedBarrackID = restoredSelection ?? barracks.first?.id
         activateSelectedGrid()
         startBackgroundWork()
-        if case let .outdated(count)? = daemon?.upgrade, count > 0 {
-            notices.post(AppNotice(kind: .daemon, title: "이전 버전 PTY 데몬이 세션 \(count)개를 유지 중",
-                                   body: "그 세션들이 모두 끝나면(또는 설정 → 세션 모두 종료) 다음 실행부터 새 데몬을 씁니다.",
-                                   actionLabel: nil, barrackID: nil, sessionID: nil))
-        }
+        announceDaemon()
     }
 
     var selectedBarrack: Barrack? {
@@ -329,11 +329,15 @@ final class WorkspaceModel {
             restoreSummary = "no saved layout"
             return nil
         }
-        guard let known = Self.listWithRetry(daemon) else {
-            unconfirmed = saved
+        guard let sessions = Self.listWithRetry(daemon) else {
+            keptLayouts = saved
+            keptSessions = .unconfirmed
             restoreSummary = "daemon session list unavailable; saved sessions kept"
             return nil
         }
+        let known = Set(sessions.map(\.id))
+        keptLayouts = saved.unlisted(except: Set(barracks.map(\.id)), known: known)
+        keptSessions = KeptSessions(keptLayouts, running: Set(sessions.filter(\.alive).map(\.id)))
         // Sessions no saved pane refers to were orphaned (e.g. a kill lost
         // in a crash); nothing can ever attach to them again.
         let referenced = Set(saved.grids.values.flatMap(\.panes).map(\.session))
@@ -362,9 +366,9 @@ final class WorkspaceModel {
         return saved.selectedBarrackID.flatMap { selected in barracks.first { $0.id == selected }?.id }
     }
 
-    private static func listWithRetry(_ daemon: DaemonBackend, attempts: Int = 3) -> Set<UUID>? {
+    private static func listWithRetry(_ daemon: DaemonBackend, attempts: Int = 3) -> [SessionInfo]? {
         for attempt in 0..<attempts {
-            if let sessions = daemon.listSessions() { return Set(sessions.map(\.id)) }
+            if let sessions = daemon.listSessions() { return sessions }
             if attempt < attempts - 1 { usleep(200_000) }
         }
         return nil
@@ -387,7 +391,7 @@ final class WorkspaceModel {
                 }
             )
         })
-        SessionStore.save(unconfirmed.map { SavedWorkspace.keeping($0, in: current) } ?? current, to: daemon.sessionStoreURL)
+        SessionStore.save(keptLayouts.map { SavedWorkspace.keeping($0, in: current) } ?? current, to: daemon.sessionStoreURL)
     }
 
     /// Ghostty asked to close the surface after its process ended: the

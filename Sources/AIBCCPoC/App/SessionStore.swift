@@ -29,6 +29,19 @@ struct SavedWorkspace: Codable, Sendable {
 }
 
 extension SavedWorkspace {
+    /// The grids of barracks missing from `listed` (an unmounted disk, a damaged
+    /// registry, "목록에서 제거"), with the panes whose session the daemon still
+    /// holds; nil when there are none. A grid made with no barrack ("") is not
+    /// one: nothing would bring it back.
+    func unlisted(except listed: Set<String>, known: Set<UUID>) -> SavedWorkspace? {
+        let away = grids.filter { !$0.key.isEmpty && !listed.contains($0.key) }.compactMapValues { grid -> Grid? in
+            let panes = grid.panes.filter { known.contains($0.session) }
+            guard !panes.isEmpty else { return nil }
+            return Grid(layout: grid.layout, layoutName: grid.layoutName, splitX: grid.splitX, splitY: grid.splitY, panes: panes)
+        }
+        return away.isEmpty ? nil : SavedWorkspace(selectedBarrackID: nil, grids: away)
+    }
+
     /// `current` plus every pane of `kept` it does not already name (a grid
     /// gets them after its own panes; a barrack it lacks gets kept's grid).
     static func keeping(_ kept: SavedWorkspace, in current: SavedWorkspace) -> SavedWorkspace {

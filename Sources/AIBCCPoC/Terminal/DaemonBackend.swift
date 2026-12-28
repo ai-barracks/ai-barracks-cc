@@ -18,6 +18,9 @@ struct DaemonBackend: Sendable {
         /// An older daemon keeps `sessions` live sessions; it is replaced
         /// once they are all ended.
         case outdated(sessions: Int)
+        /// A daemon runs but did not say which sessions it holds: it is left
+        /// alone, because "no answer" is not "no session".
+        case unconfirmed
     }
 
     /// Session layout saved next to the socket; it belongs to that daemon.
@@ -89,7 +92,8 @@ struct DaemonBackend: Sendable {
     /// user's work) and reported.
     func upgradeIfOutdated() -> Upgrade {
         guard revision() < PtyProtocol.revision else { return .current }
-        let alive = listSessions()?.filter(\.alive).count ?? 0
+        guard let sessions = listSessions() else { return .unconfirmed }
+        let alive = sessions.filter(\.alive).count
         guard alive == 0 else { return .outdated(sessions: alive) }
         shutdownSessions()
         let deadline = Date().addingTimeInterval(AppConstants.Daemon.startTimeout)
