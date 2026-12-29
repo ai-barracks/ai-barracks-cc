@@ -27,6 +27,11 @@ final class GitScreenState {
 
     func message(in barrackID: Barrack.ID) -> String { messages[barrackID] ?? "" }
     func write(_ message: String, in barrackID: Barrack.ID) { messages[barrackID] = message }
+    /// Takes a message out of its box once it is committed, but not the next
+    /// one, written there while the commit was under way.
+    func clear(committed message: String, in barrackID: Barrack.ID) {
+        if self.message(in: barrackID) == message { messages[barrackID] = nil }
+    }
 
     /// Reads a barrack and shows the answer, unless the user has gone to
     /// another barrack or a reading asked for later is already shown. (Not

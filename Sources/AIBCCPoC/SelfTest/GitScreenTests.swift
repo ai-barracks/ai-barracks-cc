@@ -126,6 +126,11 @@ enum GitScreenTests {
         model.selectedBarrackID = a.id
         host.rootView = GitView(workspace: model, barrack: a, changes: 1, screen: screen)
         if !(await wait { screen.shownFor == a.id && box(host)?.stringValue == "a의 변경" }) { failures.append("a's message is gone") }
+        screen.write("a의 다음 변경", in: a.id)
+        screen.clear(committed: "a의 변경", in: a.id)
+        if screen.message(in: a.id) != "a의 다음 변경" { failures.append("the message written during the commit is gone") }
+        screen.clear(committed: "a의 다음 변경", in: a.id)
+        if !screen.message(in: a.id).isEmpty { failures.append("a committed message stays in the box") }
         return failures
     }
 }

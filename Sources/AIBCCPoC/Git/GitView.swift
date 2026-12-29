@@ -156,7 +156,7 @@ struct GitView: View {
                 .id(barrack.id)
             Button(busy ? "작업 중…" : "커밋 (\(info.state.changes.count))") {
                 let text = message.wrappedValue
-                perform({ await repository.commit(message: text) }, then: { if $0.ok { message.wrappedValue = "" } })
+                perform({ await repository.commit(message: text) }, then: { if $0.ok { screen.clear(committed: text, in: barrack.id) } })
             }
             .disabled(busy || info.state.changes.isEmpty || message.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
