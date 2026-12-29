@@ -25,20 +25,23 @@ enum GitScreenTests {
         func end() { isEnded = true; ended?.resume(); ended = nil }
     }
 
+    /// The barrack on screen, as the readings under way see it.
+    @MainActor private final class Place { var barrack = "" }
+
     private static func late(_: GitTrustTests.Fixture) async -> [String] {
         var failures: [String] = []
         /// Starts readings in order, ends them in `ending`'s order.
         func shown(_ what: String, _ expected: String, ending: [Int], _ readings: [(barrack: String, onScreen: String)], last: String) async {
-            let screen = GitScreenState()
-            var onScreen = "", tasks: [Task<Void, Never>] = [], started: [Reading] = []
+            let screen = GitScreenState(), place = Place()
+            var tasks: [Task<Void, Never>] = [], started: [Reading] = []
             for (index, one) in readings.enumerated() {
-                onScreen = one.onScreen
+                place.barrack = one.onScreen
                 let reading = Reading("\(one.barrack)\(index + 1)")
                 started.append(reading)
-                tasks.append(Task { await screen.load(one.barrack, onScreen: { onScreen == one.barrack }) { await reading.answer() } })
+                tasks.append(Task { await screen.load(one.barrack, onScreen: { place.barrack == one.barrack }) { await reading.answer() } })
                 try? await Task.sleep(for: .milliseconds(5))
             }
-            onScreen = last
+            place.barrack = last
             for index in ending { started[index].end(); await tasks[index].value }
             let got = "\(screen.shownFor ?? "") \(screen.info.root)"
             if got != expected { failures.append("\(what): \(got)") }
