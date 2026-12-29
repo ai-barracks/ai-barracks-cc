@@ -371,7 +371,7 @@ enum AppConstants {
         static let commandNames = 8
         /// While a path is typed, the folders on the way are not looked into.
         static let commandDelay: Duration = .milliseconds(200)
-        /// A folder that does not answer (a disk that is away) holds the adding no longer than this.
+        /// A look that takes longer (a slow disk) no longer holds the adding.
         static let commandWait: Duration = .seconds(5)
     }
 
@@ -382,6 +382,8 @@ enum AppConstants {
         static let visibleFilters = 8
         /// Of what git says when it cannot read the status.
         static let problemLength = 300
+        /// git's exit code when it gives up, after one last `fatal:` line.
+        static let fatalStatus: Int32 = 128
     }
 
     enum CodexHooks {

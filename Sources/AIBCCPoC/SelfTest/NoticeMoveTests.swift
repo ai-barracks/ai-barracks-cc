@@ -54,15 +54,23 @@ enum NoticeMoveTests {
     // MARK: - NC-02e
 
     private static func waiting(_ directory: URL) async -> [String] {
-        let (first, second) = (UUID(), UUID())
+        // Two terminals that were there before the click.
+        let known = { @MainActor (launch: NoticeTests.Launch, index: Int) in launch.model.noteFocused(launch.model.grids[launch.there.id]?.panes[index].id ?? UUID()) }
         let cases: [(what: String, expected: String, before: @MainActor (NoticeTests.Launch) -> Void, during: @MainActor (NoticeTests.Launch) async -> Void)] = [
             ("another screen", "here files", { _ in }, { $0.model.destination = .files }),
             ("another barrack", "there files", { _ in }, { ($0.model.selectedBarrackID, $0.model.destination) = ($0.there.id, .files) }),
-            ("another terminal", "here sessions", { $0.model.noteFocused(first) }, { $0.model.noteFocused(second) }),
+            ("another terminal", "here sessions", { known($0, 0) }, { known($0, 1) }),
+            ("a terminal just opened (⌘T)", "here sessions", { _ in }, {
+                $0.model.perform(ShortcutAction.newTerminal)
+                if let opened = $0.model.panes.last { $0.model.noteFocused(opened.id) }
+            }),
             ("a newer click", "here history s-waiting", { NoticeTests.live("s-waiting", "blocked", in: $0.here) },
              { await $0.model.follow(NoticeTarget(barrackID: $0.here.id, sessionID: "s-waiting", wasRunning: true)) }),
+            ("a newer click that leads nowhere", "here sessions", { _ in }, { $0.model.open(clicked: nil) }),
+            ("the session ended", "here sessions", { _ in },
+             { try? FileManager.default.removeItem(at: $0.there.url.appendingPathComponent("sessions/.live/s-agent.status")) }),
             // The window that opens gives a terminal the keyboard: nobody moved.
-            ("the first focus of a launch", "there sessions", { _ in }, { $0.model.noteFocused(first) }),
+            ("the first focus of a launch", "there sessions", { _ in }, { known($0, 0) }),
         ]
         var failures: [String] = []
         for (index, one) in cases.enumerated() {
@@ -92,20 +100,34 @@ enum NoticeMoveTests {
         let cases: [(what: String, expected: String, edits: Bool, meanwhile: @MainActor (WorkspaceModel) -> Void)] = [
             ("the session ended", "here files", true, { _ in try? FileManager.default.removeItem(at: file) }),
             ("the barrack went", "here files", true, { $0.reloadRegistry([here]) }),
+            ("a newer click that leads nowhere", "here files", true, { $0.open(clicked: nil) }),
             ("nothing changed", "there history s-waiting", false, { _ in }),
         ]
-        for one in cases {
+        for (one, toast) in cases.flatMap({ [($0, false), ($0, true)] }) {
+            let what = "\(toast ? "toast" : "click"), \(one.what)"
             NoticeTests.live("s-waiting", "blocked", in: there)
             let model = WorkspaceModel(barracks: [here, there], daemon: nil)
             (model.selectedBarrackID, model.destination, model.editInProgress) = (here.id, .files, true)
-            await model.follow(NoticeTarget(barrackID: there.id, sessionID: "s-waiting", wasRunning: true))
-            if !model.isConfirmingNavigation || place(model) != "here files" { failures.append("\(one.what): did not ask") }
+            model.announce(model.liveness.sessions(of: there.id).map { NewAttention(barrackID: there.id, session: $0) })
+            guard let notice = model.notices.notices.last else { return ["no notice"] }
+            if toast { model.perform(notice) } else { model.open(clicked: notice.target) }
+            for _ in 0 ..< 20 where !model.isConfirmingNavigation { try? await Task.sleep(for: .milliseconds(10)) }
+            if !model.isConfirmingNavigation || place(model) != "here files" { failures.append("\(what): did not ask") }
             one.meanwhile(model)
             model.confirmNavigation()
-            if place(model) != one.expected { failures.append("\(one.what): \(place(model))") }
-            if model.editInProgress != one.edits || model.discardRevision != (one.edits ? 0 : 1) { failures.append("\(one.what): the edit was \(one.edits ? "discarded" : "kept")") }
-            if model.isConfirmingNavigation { failures.append("\(one.what): still asking") }
+            try? await Task.sleep(for: .milliseconds(30))
+            if place(model) != one.expected { failures.append("\(what): \(place(model))") }
+            if model.editInProgress != one.edits || model.discardRevision != (one.edits ? 0 : 1) { failures.append("\(what): the edit was \(one.edits ? "discarded" : "kept")") }
+            if model.isConfirmingNavigation { failures.append("\(what): still asking") }
         }
+        // Two clicks in one turn: the last one counts, though its task runs first.
+        NoticeTests.live("s-waiting", "blocked", in: there)
+        let model = WorkspaceModel(barracks: [here, there], daemon: nil)
+        (model.selectedBarrackID, model.destination) = (here.id, .files)
+        model.open(clicked: NoticeTarget(barrackID: there.id, sessionID: "s-waiting", wasRunning: true))
+        model.open(clicked: nil)
+        try? await Task.sleep(for: .milliseconds(50))
+        if place(model) != "here files" { failures.append("two clicks at once: \(place(model))") }
         return failures
     }
 
@@ -169,7 +191,10 @@ enum NoticeMoveTests {
         if left() != ["s-blocked", "s-clicked", "s-toast"] { return ["setup \(left())"] }
         for id in ["s-clicked", "s-blocked"] { await model.follow(NoticeTarget(barrackID: there.id, sessionID: id, wasRunning: true)) }
         var failures = left() == ["s-blocked", "s-toast"] ? [] : ["after the clicks: \(left())"]
-        model.perform(AppNotice(kind: .attention, title: "", body: "", actionLabel: nil, barrackID: there.id, sessionID: "s-toast"))
+        model.announce(model.liveness.sessions(of: there.id).filter { $0.id == "s-toast" }.map { NewAttention(barrackID: there.id, session: $0) })
+        guard let toast = model.notices.notices.last else { return failures + ["no toast"] }
+        model.perform(toast)
+        for _ in 0 ..< 20 where left() != ["s-blocked"] { try? await Task.sleep(for: .milliseconds(10)) }
         if left() != ["s-blocked"] { failures.append("after the toast: \(left())") }
         return failures
     }
@@ -230,6 +255,10 @@ enum NoticeMoveTests {
         list.selectRowIndexes([1], byExtendingSelection: false)
         let reached = await wait { model.viewedRecord == SessionKey(barrackID: barrack.id, sessionID: ids[1]) }
         if !reached { failures.append("a pick did not reach the model: \(String(describing: model.viewedRecord))") }
+        // Back to the row that was only shown at first: this time it is picked.
+        list.selectRowIndexes([0], byExtendingSelection: false)
+        let returned = await wait { model.viewedRecord == SessionKey(barrackID: barrack.id, sessionID: ids[0]) }
+        if !returned { failures.append("a pick of the first row: \(String(describing: model.viewedRecord))") }
         model.openSessionRecord(ids[2])
         let opened = await wait { list.selectedRow == 2 && model.viewedRecord?.sessionID == ids[2] }
         if !opened { failures.append("an opened record: row \(list.selectedRow), \(String(describing: model.viewedRecord))") }
@@ -266,6 +295,13 @@ enum NoticeMoveTests {
         for barrack in [here, copy] { NoticeTests.live("s-both", "blocked", in: barrack) }
         let both = look()
         if both != [theirs, ours] { failures.append("at once: \(both)") }
+        // Asked for in one barrack, where it has no record: not opened in the other.
+        model.show(session: "s-asked", in: here.id)
+        if model.pendingSessionID != "s-asked" { failures.append("setup of a request") }
+        model.selectedBarrackID = copy.id
+        if let kept = model.pendingSessionID { failures.append("the other barrack is asked for \(kept)") }
+        model.show(session: "s-asked", in: here.id)
+        if place(model) != "here history s-asked" { failures.append("a request with a barrack change: \(place(model))") }
         if Set(AttentionPopover.rows(model.attentionItems).map(\.id)).count != 4 { failures.append("the list takes two sessions for one") }
         return failures
     }

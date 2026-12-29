@@ -2,9 +2,9 @@ import Foundation
 
 /// Leaving an open edit asks first, whichever way the user navigates
 /// (sidebar, barrack list, ⌘K, notices) — r5: only the document list asked.
-/// The model's own entry points that move the user (⌘⇧A, the pane menu,
-/// search hits, notices, new panes) guard themselves, so no caller can skip
-/// the question (r6).
+/// The model's own entry points that move the user (⌘⇧A, the terminal and
+/// pane menus, search hits, notices, new panes) guard themselves, so no
+/// caller can skip the question (r6).
 struct PendingNavigation {
     /// Whether there is still somewhere to go, asked before the edit is discarded.
     let leads: @MainActor () -> Bool

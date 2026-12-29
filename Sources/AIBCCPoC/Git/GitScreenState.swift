@@ -11,9 +11,22 @@ final class GitScreenState {
     /// The barrack these were read for; nil until the first reading lands.
     private(set) var shownFor: Barrack.ID?
 
+    /// Barracks with a commit, push or init under way, and the commit message
+    /// being written in each. The screen goes on to another barrack meanwhile:
+    /// that one is not held up, and does not commit with these words.
+    private var working: Set<Barrack.ID> = []
+    private var messages: [Barrack.ID: String] = [:]
+
     /// Numbers of the last reading asked for and of the one shown.
     @ObservationIgnored private var asked = 0
     @ObservationIgnored private var landed = 0
+
+    func isWorking(in barrackID: Barrack.ID) -> Bool { working.contains(barrackID) }
+    func begin(_ barrackID: Barrack.ID) { working.insert(barrackID) }
+    func end(_ barrackID: Barrack.ID) { working.remove(barrackID) }
+
+    func message(in barrackID: Barrack.ID) -> String { messages[barrackID] ?? "" }
+    func write(_ message: String, in barrackID: Barrack.ID) { messages[barrackID] = message }
 
     /// Reads a barrack and shows the answer, unless the user has gone to
     /// another barrack or a reading asked for later is already shown. (Not

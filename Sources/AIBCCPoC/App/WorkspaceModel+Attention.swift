@@ -32,9 +32,11 @@ private struct UserPlace {
         (barrackID, destination, terminal, record) = (model.selectedBarrackID, model.destination, model.lastFocusedPaneID, model.viewedRecord)
     }
 
-    /// A terminal that gets the keyboard when none had it is a window opening, not the user.
-    func isLeft(for next: UserPlace) -> Bool {
-        barrackID != next.barrackID || destination != next.destination || record != next.record || (terminal != nil && terminal != next.terminal)
+    /// The first terminal to get the keyboard got it from a window opening, not
+    /// from the user, unless it is not one of `known` (⌘T opened it since).
+    func isLeft(for next: UserPlace, known: Set<UUID>) -> Bool {
+        barrackID != next.barrackID || destination != next.destination || record != next.record
+            || (terminal != next.terminal && (terminal != nil || next.terminal.map(known.contains) != true))
     }
 }
 
@@ -75,8 +77,15 @@ extension WorkspaceModel {
     func open(clicked target: NoticeTarget?) {
         showMainWindow?()
         NSApp.activate()
-        guard let target else { return clicks += 1 }
-        Task { await follow(target) }
+        go(to: target)
+    }
+
+    /// Numbered when it is clicked, not when its turn comes: the last click
+    /// counts, also one that leads nowhere (nil).
+    func go(to target: NoticeTarget?) {
+        clicks += 1
+        let click = clicks
+        if let target { Task { await follow(target, click: click) } }
     }
 
     /// Shows the session a notification was about, as if it was picked in the
@@ -84,7 +93,12 @@ extension WorkspaceModel {
     /// that was closed since: nothing moves, and nothing is said.
     func follow(_ target: NoticeTarget) async {
         clicks += 1
-        let click = clicks, deadline = ContinuousClock.now + AppConstants.Health.attachWait
+        await follow(target, click: clicks)
+    }
+
+    private func follow(_ target: NoticeTarget, click: Int) async {
+        let deadline = ContinuousClock.now + AppConstants.Health.attachWait
+        let known = Set(grids.values.flatMap(\.panes).map(\.id))
         var place = UserPlace(self)
         liveness.refresh()
         // Just launched: the restored terminals learn their processes in a moment.
@@ -92,20 +106,22 @@ extension WorkspaceModel {
               isAttaching(target.barrackID), ContinuousClock.now < deadline {
             try? await Task.sleep(for: AppConstants.Health.attachPoll)
             let next = UserPlace(self)
-            guard click == clicks, !place.isLeft(for: next) else { return }
+            guard click == clicks, !place.isLeft(for: next, known: known) else { return }
             place = next
         }
-        guard current(target) != nil else { return }
-        navigate(while: { [weak self] in self?.stillLeads(target) ?? false }) { [weak self] in
+        let leads = { @MainActor [weak self] in self?.stillLeads(target, click: click) ?? false }
+        guard leads() else { return }
+        navigate(while: leads) { [weak self] in
             guard let self, let session = current(target) else { return }
             goTo(sessionID: session.id, in: target.barrackID)
         }
     }
 
-    /// Asked again after the edit's question, which may have been open for long.
-    private func stillLeads(_ target: NoticeTarget) -> Bool {
+    /// Looked at anew after the wait, and again after the edit's question,
+    /// which may have been open for long.
+    private func stillLeads(_ target: NoticeTarget, click: Int) -> Bool {
         liveness.refresh()
-        return current(target) != nil
+        return click == clicks && current(target) != nil
     }
 
     /// A session by its id, from a notice: gone to as from the 주의 list (a

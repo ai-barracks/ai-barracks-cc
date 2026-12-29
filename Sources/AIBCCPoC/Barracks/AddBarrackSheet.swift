@@ -46,7 +46,8 @@ struct AddBarrackSheet: View {
     }
 
     private var trimmed: String { path.trimmingCharacters(in: .whitespaces) }
-    private var expanded: String { (trimmed as NSString).expandingTildeInPath }
+    private var expanded: String { AddBarrackRules.folder(path) }
+    private var rules: AddBarrackRules { .init(running: running, check: check.state(for: expanded), hasDefaults: defaults != nil) }
     private var isExistingBarrack: Bool { !trimmed.isEmpty && FileManager.default.fileExists(atPath: expanded + "/agent.yaml") }
     private var isLegacyAib: Bool { defaults == .some(nil) }
     private var currentOptions: InitOptions {
@@ -58,10 +59,7 @@ struct AddBarrackSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
             Text("배럭 추가").font(.headline)
-            HStack {
-                TextField("폴더 경로", text: $path, prompt: Text("~/Develop/my_barrack")).textFieldStyle(.roundedBorder).monospaced()
-                Button("폴더 선택…", action: choose)
-            }
+            folderField
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
                     folderCheck
@@ -112,7 +110,13 @@ struct AddBarrackSheet: View {
         .onChange(of: doneText) { preview = nil }
     }
 
-    private var isLooking: Bool { check.state(for: expanded) == .looking }
+    private var folderField: some View {
+        HStack {
+            TextField("폴더 경로", text: $path, prompt: Text("~/Develop/my_barrack")).textFieldStyle(.roundedBorder).monospaced()
+            Button("폴더 선택…", action: choose)
+        }
+        .disabled(!rules.canChooseFolder)
+    }
 
     /// It tells; only the look itself holds the adding, never what it finds.
     @ViewBuilder
@@ -128,7 +132,7 @@ struct AddBarrackSheet: View {
             case let .found(found):
                 if !found.isEmpty { BarrackCommandsBox(found: found) }
             case .unread:
-                Text("이 폴더에서 실행될 수 있는 것을 확인하지 못했습니다(폴더가 답하지 않음). 받아 온 폴더라면 추가하기 전에 파일을 열어 보세요.")
+                Text("이 폴더에서 실행될 수 있는 것을 확인하지 못했습니다(제때 끝나지 않음). 받아 온 폴더라면 추가하기 전에 파일을 열어 보세요.")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.orange)
             }
         }
@@ -281,18 +285,18 @@ struct AddBarrackSheet: View {
             if !finished && !trimmed.isEmpty {
                 if isExistingBarrack {
                     if addFailure?.isOldAib == true {
-                        Button(running ? "등록 중…" : "aib init + sync 실행", action: createLegacy).disabled(running || isLooking)
+                        Button(running ? "등록 중…" : "aib init + sync 실행", action: createLegacy).disabled(!rules.canRegister)
                     } else {
-                        Button(running ? "등록 중…" : "목록에 등록", action: register).disabled(running || isLooking).keyboardShortcut(.defaultAction)
+                        Button(running ? "등록 중…" : "목록에 등록", action: register).disabled(!rules.canRegister).keyboardShortcut(.defaultAction)
                     }
                 } else if isLegacyAib {
                     Button(running ? "만드는 중…" : "aib init + sync 실행", action: createLegacy)
-                        .disabled(running || isLooking).keyboardShortcut(.defaultAction)
+                        .disabled(!rules.canRegister).keyboardShortcut(.defaultAction)
                 } else {
                     Button(previewing ? "미리보는 중…" : "미리보기") { Task { await loadPreview() } }
                         .disabled(previewing || running || defaults == nil)
                     Button(running ? "만드는 중…" : "배럭 만들기", action: create)
-                        .disabled(running || isLooking || defaults == nil).keyboardShortcut(.defaultAction)
+                        .disabled(!rules.canCreate).keyboardShortcut(.defaultAction)
                 }
             }
         }

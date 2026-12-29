@@ -8,14 +8,22 @@ struct GitView: View {
     let barrack: Barrack
     /// Bumped on any file event in the barrack.
     var changes = 0
-    @State private var screen = GitScreenState()
-    @State private var message = ""
-    @State private var busy = false
+    @State private var screen: GitScreenState
     @State private var result: GitRepository.Outcome?
     @State private var confirmPush = false
     @State private var confirmInit = false
 
+    /// `screen`: a self-test brings its own, to read it.
+    init(workspace: WorkspaceModel, barrack: Barrack, changes: Int = 0, screen: GitScreenState = GitScreenState()) {
+        (self.workspace, self.barrack, self.changes) = (workspace, barrack, changes)
+        _screen = State(initialValue: screen)
+    }
+
     private var info: GitRepository.Info { screen.info }
+    private var busy: Bool { screen.isWorking(in: barrack.id) }
+    private var message: Binding<String> {
+        Binding(get: { screen.message(in: barrack.id) }, set: { screen.write($0, in: barrack.id) })
+    }
     private var repository: GitRepository { GitRepository(directory: barrack.path) }
 
     enum Phase: Equatable { case loading, asking, repository, notRepository }
@@ -142,14 +150,15 @@ struct GitView: View {
 
     private var commitBox: some View {
         HStack(alignment: .top, spacing: Tokens.Spacing.s) {
-            TextField("커밋 메시지", text: $message, prompt: Text("type: 무엇을 왜"), axis: .vertical)
+            TextField("커밋 메시지", text: message, prompt: Text("type: 무엇을 왜"), axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
+                .id(barrack.id)
             Button(busy ? "작업 중…" : "커밋 (\(info.state.changes.count))") {
-                let text = message
-                perform({ await repository.commit(message: text) }, then: { if $0.ok { message = "" } })
+                let text = message.wrappedValue
+                perform({ await repository.commit(message: text) }, then: { if $0.ok { message.wrappedValue = "" } })
             }
-            .disabled(busy || info.state.changes.isEmpty || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(busy || info.state.changes.isEmpty || message.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
     }
 
@@ -191,16 +200,14 @@ struct GitView: View {
 
     private func perform(_ operation: @escaping () async -> GitRepository.Outcome,
                          then: @escaping (GitRepository.Outcome) -> Void = { _ in }) {
-        busy = true
         let target = barrack.id
+        screen.begin(target)
         Task {
             let outcome = await operation()
             // The answer is about the barrack it was done in.
-            if isOnScreen(target) {
-                result = outcome
-                then(outcome)
-            }
-            busy = false
+            if isOnScreen(target) { result = outcome }
+            then(outcome)
+            screen.end(target)
             await reload()
         }
     }

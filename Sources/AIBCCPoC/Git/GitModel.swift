@@ -186,11 +186,14 @@ struct GitRepository {
         return info
     }
 
-    /// Why `git status` gave no answer, in git's words if it said any.
+    /// Why `git status` gave no answer: the `fatal:` line git ends with, else
+    /// how it ended. Never the rest: an `error:` line repeats the filter command
+    /// with its arguments, and the filter itself may have said anything.
     static func statusProblem(_ output: String, _ status: Int32) -> String {
-        let said = ShownLine.of(output, limit: AppConstants.Git.problemLength)
-        guard said.isEmpty else { return said }
-        return status == AppConstants.ChildProcess.unknownStatus ? "git status가 제때 끝나지 않았습니다" : "git status가 실패했습니다(종료 코드 \(status))"
+        guard status != AppConstants.ChildProcess.unknownStatus else { return "git status가 제때 끝나지 않았습니다" }
+        let reason = output.split { $0.isNewline || $0 == "\0" }.last { $0.hasPrefix("fatal: ") }
+        guard status == AppConstants.Git.fatalStatus, let reason else { return "git status가 실패했습니다(종료 코드 \(status))" }
+        return ShownLine.of(String(reason), limit: AppConstants.Git.problemLength)
     }
 
     /// Stages and commits only the barrack's own changes (`--only` with a

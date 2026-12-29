@@ -74,9 +74,12 @@ struct SessionHistoryView: View {
         }
         .onChange(of: selection) {
             readDetail()
+            // Once left, the row shown by itself is one like the others.
+            let isPicked = selection != autoSelected
+            if isPicked { autoSelected = nil }
             noteViewed()
             // Only a session the user opened counts as seen.
-            if selection != autoSelected { acknowledgeIfDone() }
+            if isPicked { acknowledgeIfDone() }
         }
     }
 

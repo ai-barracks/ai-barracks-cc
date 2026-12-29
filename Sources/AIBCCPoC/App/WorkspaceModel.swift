@@ -65,6 +65,8 @@ final class WorkspaceModel {
     var selectedBarrackID: Barrack.ID? {
         willSet { terminalHadFocus = isTerminalFocused() }
         didSet {
+            // A record asked for in the last barrack is not one of this one.
+            if oldValue != selectedBarrackID { pendingSessionID = nil }
             activateSelectedGrid()
             persist()
             // Hand keyboard focus over only if a terminal had it; keyboard
@@ -522,7 +524,7 @@ extension WorkspaceModel {
         grids[barrackID]?.panes.filter { !$0.hasExited }.count ?? 0
     }
 
-    /// Shows the terminal that runs `session` (or the barrack's screen when
+    /// Shows the terminal that runs `session` (or its record in History when
     /// none here does); a finished one counts as seen.
     @discardableResult
     func goTo(_ session: LiveSession, in barrack: Barrack) -> LiveSession? {
@@ -635,6 +637,10 @@ extension WorkspaceModel {
 
     /// A toast's action.
     func perform(_ notice: AppNotice) {
+        if notice.kind == .attention, let target = notice.target {
+            notices.dismiss(notice.id)
+            return go(to: target)
+        }
         guard !editInProgress || !notice.kind.navigates else { return navigate { [weak self] in self?.perform(notice) } }
         notices.dismiss(notice.id)
         switch notice.kind {
@@ -707,6 +713,10 @@ extension WorkspaceModel {
 
     func selectPane(id paneID: UUID) {
         guard let index = panes.firstIndex(where: { $0.id == paneID }) else { return }
+        guard !editInProgress else {
+            // Closed while the question is open: nowhere to go.
+            return navigate(while: { [weak self] in self?.panes.contains { $0.id == paneID } ?? false }) { [weak self] in self?.selectPane(id: paneID) }
+        }
         guard index < layout.paneCount else { return show(paneID, inSlot: focusedSlot ?? 0) }
         destination = .sessions
         focusWhenAttached(panes[index])
