@@ -19,7 +19,7 @@ struct GitTrustTests {
          await test("GT-04c", "필터가 있으면 묻기 전에 실행하지 않음, 허용한 설정 그대로일 때만 읽음", consent)]
     }
 
-    private static func test(_ id: String, _ title: String, _ body: (Fixture) async -> [String]) async -> TestResult {
+    static func test(_ id: String, _ title: String, _ body: (Fixture) async -> [String]) async -> TestResult {
         let start = ContinuousClock.now
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-trust-\(UUID().uuidString)").resolvingSymlinksInPath()
         defer { try? FileManager.default.removeItem(at: root) }

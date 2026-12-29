@@ -103,6 +103,14 @@ struct AttentionPopover: View {
     let workspace: WorkspaceModel
     let close: () -> Void
 
+    struct Row: Identifiable {
+        let barrack: Barrack
+        let session: LiveSession
+        var id: SessionKey { SessionKey(barrackID: barrack.id, sessionID: session.id) }
+    }
+
+    static func rows(_ items: [(barrack: Barrack, session: LiveSession)]) -> [Row] { items.map { Row(barrack: $0.barrack, session: $0.session) } }
+
     var body: some View {
         let attention = workspace.attentionItems
         let working = workspace.workingItems
@@ -141,7 +149,7 @@ struct AttentionPopover: View {
             if items.isEmpty {
                 Text(empty).font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
             }
-            ForEach(items, id: \.session.id) { item in
+            ForEach(Self.rows(items)) { item in
                 Button {
                     close()
                     workspace.goTo(item.session, in: item.barrack)

@@ -8,17 +8,14 @@ struct GitView: View {
     let barrack: Barrack
     /// Bumped on any file event in the barrack.
     var changes = 0
-    @State private var info = GitRepository.Info()
-    /// The repository's own filters, not read past until the user agrees.
-    @State private var question: GitRepository.Question?
+    @State private var screen = GitScreenState()
     @State private var message = ""
     @State private var busy = false
     @State private var result: GitRepository.Outcome?
     @State private var confirmPush = false
     @State private var confirmInit = false
-    /// The barrack `info` was loaded for; nil until the first load lands.
-    @State private var shownFor: String?
 
+    private var info: GitRepository.Info { screen.info }
     private var repository: GitRepository { GitRepository(directory: barrack.path) }
 
     enum Phase: Equatable { case loading, asking, repository, notRepository }
@@ -28,17 +25,17 @@ struct GitView: View {
     static func phase(shownFor: String?, barrackID: String, info: GitRepository.Info, question: GitRepository.Question? = nil) -> Phase {
         guard shownFor == barrackID else { return .loading }
         guard question == nil else { return .asking }
-        return info.isRepo ? .repository : .notRepository
+        return info.isRepo && info.problem.isEmpty ? .repository : .notRepository
     }
 
     var body: some View {
         Group {
-            switch Self.phase(shownFor: shownFor, barrackID: barrack.id, info: info, question: question) {
+            switch Self.phase(shownFor: screen.shownFor, barrackID: barrack.id, info: info, question: screen.question) {
             case .loading:
                 ProgressView("불러오는 중…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .asking:
-                if let question { GitFilterQuestion(question: question) { allow(question) } }
+                if let question = screen.question { GitFilterQuestion(question: question) { allow(question) } }
             case .repository:
                 content
             case .notRepository:
@@ -47,7 +44,10 @@ struct GitView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Tokens.work)
-        .task(id: barrack.id) { result = nil; await reload() }
+        .task(id: barrack.id) {
+            (result, confirmPush, confirmInit) = (nil, false, false)
+            await reload()
+        }
         .onChange(of: changes) { if !busy { Task { await reload() } } }
         .confirmationDialog(pushTitle, isPresented: $confirmPush) {
             Button("Push") { perform { await repository.push(info.state) } }
@@ -70,11 +70,14 @@ struct GitView: View {
         } actions: {
             if info.canInitialize {
                 Button(busy ? "만드는 중…" : "Git 저장소 만들기") { confirmInit = true }.disabled(busy)
+            } else {
+                Button("다시 읽기") { Task { await reload() } }
             }
             if let result, !result.ok {
                 Text(result.output).font(Tokens.Font.meta).foregroundStyle(Tokens.red).textSelection(.enabled)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .confirmationDialog("이 배럭을 Git 저장소로 만들까요?", isPresented: $confirmInit) {
             Button("git init") { perform { await repository.initialize() } }
         } message: {
@@ -189,10 +192,14 @@ struct GitView: View {
     private func perform(_ operation: @escaping () async -> GitRepository.Outcome,
                          then: @escaping (GitRepository.Outcome) -> Void = { _ in }) {
         busy = true
+        let target = barrack.id
         Task {
             let outcome = await operation()
-            result = outcome
-            then(outcome)
+            // The answer is about the barrack it was done in.
+            if isOnScreen(target) {
+                result = outcome
+                then(outcome)
+            }
             busy = false
             await reload()
         }
@@ -201,15 +208,13 @@ struct GitView: View {
     /// Every refresh, the file watcher's too, checks the filters first.
     private func reload() async {
         let target = barrack.id
-        let reading = await repository.reading(allowed: GitFilterConsent.fingerprint(for: barrack.path))
-        // A barrack switch cancels the .task load; its stale result must not land.
-        guard !Task.isCancelled else { return }
-        switch reading {
-        case let .info(loaded): (info, question) = (loaded, nil)
-        case let .ask(asked): (info, question) = (GitRepository.Info(), asked)
+        await screen.load(target, onScreen: { isOnScreen(target) }) {
+            await repository.reading(allowed: GitFilterConsent.fingerprint(for: barrack.path))
         }
-        shownFor = target
     }
+
+    /// Asked of the model: a task keeps the view, and the barrack, it began with.
+    private func isOnScreen(_ barrackID: Barrack.ID) -> Bool { workspace.selectedBarrackID == barrackID }
 
     /// Agrees to the settings that were on screen: changed since, they are asked about again.
     private func allow(_ question: GitRepository.Question) {

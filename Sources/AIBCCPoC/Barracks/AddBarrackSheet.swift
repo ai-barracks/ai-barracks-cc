@@ -36,8 +36,8 @@ struct AddBarrackSheet: View {
     /// aib 1.13: after making it, start Claude with the audit's request
     /// (the agent proposes Purpose, Done Criteria, check…; the person adopts).
     @State private var setupWithAgent = false
-    /// What the folder may run once an agent starts in it.
-    @State private var commands: [BarrackCommands.Found] = []
+    /// What the folder can run, looked up before it can be added.
+    @State private var check = FolderCheck()
 
     /// `path`: already filled in (the screen gallery).
     init(workspace: WorkspaceModel, path: String = "") {
@@ -64,7 +64,7 @@ struct AddBarrackSheet: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-                    if !commands.isEmpty { BarrackCommandsBox(found: commands) }
+                    folderCheck
                     if trimmed.isEmpty {
                         Text("새 폴더를 고르면 배럭을 만들고, 이미 배럭인 폴더(agent.yaml 있음)를 고르면 목록에만 등록합니다.")
                             .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
@@ -107,9 +107,31 @@ struct AddBarrackSheet: View {
             guard !Task.isCancelled, preview == nil, !previewing else { return }
             await loadPreview()
         }
-        .task(id: expanded) { await findCommands() }
+        .task(id: expanded) { await check.run(trimmed.isEmpty ? "" : expanded) }
         .onChange(of: options) { preview = nil }
         .onChange(of: doneText) { preview = nil }
+    }
+
+    private var isLooking: Bool { check.state(for: expanded) == .looking }
+
+    /// It tells; only the look itself holds the adding, never what it finds.
+    @ViewBuilder
+    private var folderCheck: some View {
+        if !trimmed.isEmpty {
+            switch check.state(for: expanded) {
+            case .looking:
+                HStack(spacing: Tokens.Spacing.s) {
+                    ProgressView().controlSize(.small)
+                    Text("이 폴더에서 실행될 수 있는 것을 확인하는 중…")
+                }
+                .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+            case let .found(found):
+                if !found.isEmpty { BarrackCommandsBox(found: found) }
+            case .unread:
+                Text("이 폴더에서 실행될 수 있는 것을 확인하지 못했습니다(폴더가 답하지 않음). 받아 온 폴더라면 추가하기 전에 파일을 열어 보세요.")
+                    .font(Tokens.Font.meta).foregroundStyle(Tokens.orange)
+            }
+        }
     }
 
     // MARK: - New barrack
@@ -259,18 +281,18 @@ struct AddBarrackSheet: View {
             if !finished && !trimmed.isEmpty {
                 if isExistingBarrack {
                     if addFailure?.isOldAib == true {
-                        Button(running ? "등록 중…" : "aib init + sync 실행", action: createLegacy).disabled(running)
+                        Button(running ? "등록 중…" : "aib init + sync 실행", action: createLegacy).disabled(running || isLooking)
                     } else {
-                        Button(running ? "등록 중…" : "목록에 등록", action: register).disabled(running).keyboardShortcut(.defaultAction)
+                        Button(running ? "등록 중…" : "목록에 등록", action: register).disabled(running || isLooking).keyboardShortcut(.defaultAction)
                     }
                 } else if isLegacyAib {
                     Button(running ? "만드는 중…" : "aib init + sync 실행", action: createLegacy)
-                        .disabled(running).keyboardShortcut(.defaultAction)
+                        .disabled(running || isLooking).keyboardShortcut(.defaultAction)
                 } else {
                     Button(previewing ? "미리보는 중…" : "미리보기") { Task { await loadPreview() } }
                         .disabled(previewing || running || defaults == nil)
                     Button(running ? "만드는 중…" : "배럭 만들기", action: create)
-                        .disabled(running || defaults == nil).keyboardShortcut(.defaultAction)
+                        .disabled(running || isLooking || defaults == nil).keyboardShortcut(.defaultAction)
                 }
             }
         }
@@ -285,16 +307,6 @@ struct AddBarrackSheet: View {
         panel.canCreateDirectories = true
         panel.prompt = "선택"
         if panel.runModal() == .OK, let url = panel.url { path = url.path }
-    }
-
-    private func findCommands() async {
-        commands = []
-        guard !trimmed.isEmpty else { return }
-        try? await Task.sleep(for: AppConstants.Barracks.commandDelay)
-        guard !Task.isCancelled else { return }
-        let folder = URL(fileURLWithPath: expanded)
-        let found = await Task.detached { BarrackCommands.found(in: folder) }.value
-        if !Task.isCancelled { commands = found }
     }
 
     private func resetResults() {

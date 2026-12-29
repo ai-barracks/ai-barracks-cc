@@ -1,8 +1,9 @@
 import Foundation
 import SwiftUI
 
-/// What an agent started in a folder may run without being asked to, shown
-/// before the folder is added. It reads a few files and runs nothing. Names
+/// What working in a folder may run without anyone asking for it, shown before
+/// the folder is added: hooks and MCP servers when an agent starts, the check
+/// command when a session is checked, the council script by an aib before 1.18. It reads a few files and runs nothing. Names
 /// only: a hook's command or a server's arguments and variables may hold secrets.
 enum BarrackCommands {
     struct Found: Equatable, Sendable {
@@ -52,7 +53,7 @@ enum BarrackCommands {
         let file = "scripts/council.sh"
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path, isDirectory: &isFolder), !isFolder.boolValue else { return nil }
-        return Found(source: file, detail: "council 스크립트")
+        return Found(source: file, detail: "council 스크립트(aib 1.17까지 council을 돌릴 때 실행)")
     }
 
     private static func read(_ file: String, in folder: URL) -> Result<Data, BoundedFile.Failure> {
@@ -81,7 +82,7 @@ struct BarrackCommandsBox: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 4) {
-                Label("이 폴더에서 에이전트를 시작하면 실행될 수 있는 것", systemImage: "exclamationmark.shield")
+                Label("이 폴더에서 작업하면 실행될 수 있는 것", systemImage: "exclamationmark.shield")
                     .font(Tokens.Font.bodyMedium).foregroundStyle(Tokens.orange)
                 ForEach(found, id: \.source) { item in
                     HStack(alignment: .firstTextBaseline, spacing: Tokens.Spacing.s) {

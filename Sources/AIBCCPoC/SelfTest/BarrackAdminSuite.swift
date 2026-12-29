@@ -122,7 +122,7 @@ struct BarrackAdminSuite {
                        ".mcp.json": #"{"mcpServers":{"git\nhub":{"command":"npx","args":["--key=tok-92"],"env":{"T":"tok-93"}}}}"#,
                        "agent.yaml": "name: full\ncheck: \"T=tok-94 npm test\"\n", "scripts/council.sh": "echo tok-95\n"])
         var failures: [String] = []
-        let expected = [".claude/settings.json: hook: PreToolUse, Stop", ".mcp.json: MCP 서버: git hub", "agent.yaml: 확인 명령(check)", "scripts/council.sh: council 스크립트"]
+        let expected = [".claude/settings.json: hook: PreToolUse, Stop", ".mcp.json: MCP 서버: git hub", "agent.yaml: 확인 명령(check)", "scripts/council.sh: council 스크립트(aib 1.17까지 council을 돌릴 때 실행)"]
         if rows(folder) != expected { failures.append("full \(rows(folder))") }
         write(folder, [".claude/settings.local.json": #"{"hooks":{"SessionStart":\#(hook)}}"#, ".codex/hooks.json": #"{"hooks":{"Stop":\#(hook)}}"#])
         let all = rows(folder)

@@ -33,7 +33,7 @@ final class HealthMonitor {
         await checkSync()
     }
 
-    private func checkStale() async {
+    func checkStale() async {
         let barracks = workspace.barracks
         let now = Date()
         let stale = await Task.detached { HealthMonitor.staleSessions(barracks, now: now) }.value
@@ -44,7 +44,8 @@ final class HealthMonitor {
             guard HealthRules.shouldNotify(key: key, notified: notifiedStale, now: now) else { continue }
             notifiedStale[key] = now
             notices.post(AppNotice(kind: .stale, title: "Stale: \(barrack.name)",
-                                   body: "\(session.client) idle \(hours)h — \(session.task)", actionLabel: "기록 보기",
+                                   body: "\(ShownLine.of(session.client)) idle \(hours)h — \(AttentionNotice.name(sessionID: session.id, task: session.task, showsTask: notices.showsTask))",
+                                   actionLabel: "기록 보기",
                                    barrackID: barrack.id, sessionID: session.id))
         }
         notifiedStale = notifiedStale.filter { seen.contains($0.key) }

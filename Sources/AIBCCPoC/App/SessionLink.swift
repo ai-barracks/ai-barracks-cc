@@ -39,6 +39,13 @@ enum SessionLink {
     }
 }
 
+/// A session of one barrack. Its id alone does not say which: a copied folder
+/// or a git worktree has sessions of the same id.
+struct SessionKey: Hashable, Sendable {
+    let barrackID: Barrack.ID
+    let sessionID: String
+}
+
 extension WorkspaceModel {
     /// The pane that runs the session, else its record in History (which says
     /// where it is open).
@@ -53,12 +60,19 @@ extension WorkspaceModel {
 
     func show(session id: String, in barrackID: Barrack.ID) {
         selectedBarrackID = barrackID
-        lastShownSession = id
         if let live = liveness.sessions(of: barrackID).first(where: { $0.id == id }), live.pidState != .dead, let pane = pane(running: live, in: barrackID) {
             selectPane(id: pane.id)
         } else {
-            pendingSessionID = id
-            destination = .history
+            showRecord(id)
         }
+    }
+
+    /// A record of the selected barrack, in History's own list: the screen may
+    /// have been left on the terminal output tab.
+    func showRecord(_ id: String) {
+        historyShowsArchive = false
+        pendingSessionID = id
+        viewedRecord = selectedBarrackID.map { SessionKey(barrackID: $0, sessionID: id) }
+        destination = .history
     }
 }

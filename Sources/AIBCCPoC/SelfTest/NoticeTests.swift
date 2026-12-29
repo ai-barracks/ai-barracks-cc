@@ -14,7 +14,7 @@ enum NoticeTests {
          await test("AT-02a", "⌘⇧A는 주의 목록의 첫 세션, 이미 보고 있으면 그다음", nextAttention)]
     }
 
-    private static func test(_ id: String, _ title: String, _ body: (URL) async -> [String]) async -> TestResult {
+    static func test(_ id: String, _ title: String, _ body: (URL) async -> [String]) async -> TestResult {
         let start = ContinuousClock.now
         // Not $TMPDIR: a socket path has about 100 bytes.
         let directory = URL(fileURLWithPath: "/tmp").appendingPathComponent("aibcc-notice-\(UUID().uuidString.prefix(8))")
@@ -27,26 +27,26 @@ enum NoticeTests {
 
     // MARK: - Fixtures
 
-    private static func barrack(_ name: String, in directory: URL) -> Barrack {
+    static func barrack(_ name: String, in directory: URL) -> Barrack {
         let folder = directory.appendingPathComponent(name)
         try? FileManager.default.createDirectory(at: folder.appendingPathComponent("sessions/.live"), withIntermediateDirectories: true)
         return Barrack(name: name, path: folder.path, description: nil)
     }
 
     /// aib's live file for a session.
-    private static func live(_ id: String, _ state: String, age: Int = 5, pid: Int32 = ProcessInfo.processInfo.processIdentifier, source: String = "", in barrack: Barrack) {
+    static func live(_ id: String, _ state: String, age: Int = 5, pid: Int32 = ProcessInfo.processInfo.processIdentifier, source: String = "", in barrack: Barrack) {
         let body: [String: Any] = ["session_id": id, "state": state, "ts": Int(Date().timeIntervalSince1970) - age, "pid": Int(pid), "run_id": "r-\(id)", "source": source]
         let file = barrack.url.appendingPathComponent("sessions/.live/\(id).status")
         try? JSONSerialization.data(withJSONObject: body).write(to: file)
     }
 
-    private static func record(_ id: String, task: String, in barrack: Barrack) {
+    static func record(_ id: String, task: String, in barrack: Barrack) {
         try? Data("# Session: \(id)\n\n- **Client**: Claude Code\n- **Status**: active\n- **Task**: \(task)\n".utf8)
             .write(to: barrack.url.appendingPathComponent("sessions/\(id).md"))
     }
 
     /// The number of a process that is gone.
-    private static func endedProcess() -> Int32 {
+    static func endedProcess() -> Int32 {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
         try? process.run()
@@ -74,8 +74,10 @@ enum NoticeTests {
         defaults.set(false, forKey: AppSettings.noticeTaskKey)
         if AppSettings.showsTaskInNotices(defaults) { failures.append("the setting is not read") }
         live("s-named", "blocked", in: here)
+        defaults.removeObject(forKey: AppSettings.noticeTaskKey)
         let model = WorkspaceModel(barracks: [here], daemon: nil)
-        model.announce(model.liveness.sessions(of: here.id))
+        model.notices.defaults = defaults
+        model.announce(model.liveness.sessions(of: here.id).map { NewAttention(barrackID: here.id, session: $0) })
         guard let notice = model.notices.notices.last else { return failures + ["no notice"] }
         if notice.body != "결제 화면 고치기" || notice.title != "here: 입력 대기" { failures.append("notice \(notice.title) / \(notice.body)") }
         let wanted = NoticeTarget(barrackID: here.id, sessionID: "s-named", wasRunning: true)
@@ -122,7 +124,6 @@ enum NoticeTests {
         model.editInProgress = true
         let asked = await follow(there.id, "s-waiting")
         if asked != "stayed" || !model.isConfirmingNavigation { failures.append("left an open edit: \(asked)") }
-        if NoticeResponder.presentation != [.banner, .list, .sound] { failures.append("banners change while the app is in front") }
         return failures
     }
 
@@ -131,27 +132,46 @@ enum NoticeTests {
     /// The click that started the app arrives when the layout is back but its
     /// terminals do not know their processes yet.
     private static func clickAtLaunch(_ directory: URL) async -> [String] {
-        let (here, there) = (barrack("here", in: directory), barrack("there", in: directory))
-        guard let daemon = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent(AppConstants.Daemon.executableName)
-        else { return ["no bundle"] }
-        let backend = DaemonBackend(socketPath: directory.appendingPathComponent("d.sock").path, executable: daemon)
-        guard backend.ensureRunning() else { return ["no daemon"] }
-        defer { backend.shutdownSessions() }
-        let sessions = [UUID(), UUID()]
-        for session in sessions {
-            let request = DaemonLaunch.request(command: "exec sleep 600", workingDirectory: there.path, environment: [:])
-            guard FrameRequest.send(Frame(.create, session: session, payload: PtyProtocol.json(request)), to: backend.socketPath, expecting: .created) != nil
-            else { return ["setup"] }
-        }
-        guard let process = backend.listSessions()?.first(where: { $0.id == sessions[1] })?.pid else { return ["no process"] }
-        live("s-agent", "done", pid: process, in: there)
-        SessionStore.save(SavedWorkspace(selectedBarrackID: here.id, grids: [there.id: .init(
-            layout: 1, splitX: 0.5, splitY: 0.5, panes: sessions.map { .init(session: $0, title: "agent") })]), to: backend.sessionStoreURL)
-        let model = WorkspaceModel(barracks: [here, there], daemon: backend)
-        if model.selectedBarrackID != here.id { return ["setup: \(model.restoreSummary)"] }
-        await model.follow(NoticeTarget(barrackID: there.id, sessionID: "s-agent", wasRunning: true))
-        if model.selectedBarrackID == there.id, model.destination == .sessions, model.panes.first?.remote?.id == sessions[1] { return [] }
+        guard let launch = Launch(in: directory) else { return ["setup"] }
+        defer { launch.backend.shutdownSessions() }
+        let model = launch.model
+        await model.follow(launch.target)
+        if model.selectedBarrackID == launch.there.id, model.destination == .sessions, model.panes.first?.remote?.id == launch.agent { return [] }
         return ["led to \(model.selectedBarrack?.name ?? "") \(model.destination) \(model.pendingSessionID ?? "")"]
+    }
+
+    /// An app that has just put its layout back, from a daemon of its own: the
+    /// first barrack on screen, two terminals in the second, an agent in one.
+    struct Launch {
+        let here: Barrack
+        let there: Barrack
+        let model: WorkspaceModel
+        let backend: DaemonBackend
+        let agent: UUID
+        var target: NoticeTarget { NoticeTarget(barrackID: there.id, sessionID: "s-agent", wasRunning: true) }
+
+        @MainActor
+        init?(in directory: URL) {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            (here, there) = (barrack("here", in: directory), barrack("there", in: directory))
+            guard let folder = Bundle.main.executableURL?.deletingLastPathComponent() else { return nil }
+            backend = DaemonBackend(socketPath: directory.appendingPathComponent("d.sock").path,
+                                    executable: folder.appendingPathComponent(AppConstants.Daemon.executableName))
+            guard backend.ensureRunning() else { return nil }
+            let sessions = [UUID(), UUID()]
+            agent = sessions[1]
+            for session in sessions {
+                let request = DaemonLaunch.request(command: "exec sleep 600", workingDirectory: there.path, environment: [:])
+                guard FrameRequest.send(Frame(.create, session: session, payload: PtyProtocol.json(request)), to: backend.socketPath, expecting: .created) != nil
+                else { return nil }
+            }
+            guard let process = backend.listSessions()?.first(where: { $0.id == sessions[1] })?.pid else { return nil }
+            live("s-agent", "done", pid: process, in: there)
+            SessionStore.save(SavedWorkspace(selectedBarrackID: here.id, grids: [there.id: .init(
+                layout: 1, splitX: 0.5, splitY: 0.5, panes: sessions.map { .init(session: $0, title: "agent") })]), to: backend.sessionStoreURL)
+            model = WorkspaceModel(barracks: [here, there], daemon: backend)
+            guard model.selectedBarrackID == here.id else { return nil }
+        }
     }
 
     // MARK: - AT-02a

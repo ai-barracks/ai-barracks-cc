@@ -54,18 +54,22 @@ final class NoticeCenter {
     /// the click that started the app is handed over after that.
     @ObservationIgnored var onClick: ((NoticeTarget?) -> Void)?
     /// macOS keeps no reference to its delegate.
-    @ObservationIgnored private var responder: NoticeResponder?
+    @ObservationIgnored private(set) var responder: NoticeResponder?
+    /// Where "알림에 작업 이름 표시" is read (self-tests bring their own).
+    @ObservationIgnored var defaults = UserDefaults.standard
+    /// Every notice that would name a task asks this first.
+    var showsTask: Bool { AppSettings.showsTaskInNotices(defaults) }
 
     /// Self-test runs never ask for notification permission.
     init(native: Bool = !CommandLine.arguments.contains { $0.hasPrefix("--selftest") }) {
         self.native = native
+        let responder = NoticeResponder { [weak self] target, id in
+            if let id { self?.dismiss(id) }
+            self?.onClick?(target)
+        }
+        self.responder = responder
         if native {
             // Before the app has finished launching, or macOS drops the click that started it.
-            let responder = NoticeResponder { [weak self] target, id in
-                if let id { self?.dismiss(id) }
-                self?.onClick?(target)
-            }
-            self.responder = responder
             UNUserNotificationCenter.current().delegate = responder
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
@@ -73,19 +77,20 @@ final class NoticeCenter {
 
     func post(_ notice: AppNotice) {
         notices = Array((notices + [notice]).suffix(AppConstants.Health.maxToasts))
-        if native {
-            let content = UNMutableNotificationContent()
-            content.title = notice.title
-            content.body = notice.body
-            content.userInfo = notice.target?.userInfo ?? [:]
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: notice.id.uuidString,
-                                                                         content: content, trigger: nil))
-        }
+        if native { UNUserNotificationCenter.current().add(Self.request(for: notice)) }
         let id = notice.id
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: AppConstants.Health.toastLifetime)
             self?.dismiss(id)
         }
+    }
+
+    static func request(for notice: AppNotice) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.body
+        content.userInfo = notice.target?.userInfo ?? [:]
+        return UNNotificationRequest(identifier: notice.id.uuidString, content: content, trigger: nil)
     }
 
     func dismiss(_ id: UUID) {

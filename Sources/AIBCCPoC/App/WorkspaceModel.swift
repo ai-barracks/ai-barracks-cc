@@ -74,9 +74,12 @@ final class WorkspaceModel {
     }
     @ObservationIgnored private var terminalHadFocus = false
     /// The terminal that last took keyboard focus (focusedSlot fallback).
-    @ObservationIgnored private var lastFocusedPaneID: UUID?
-    /// The session last gone to (⌘⇧A goes on from it).
-    @ObservationIgnored var lastShownSession: String?
+    @ObservationIgnored private(set) var lastFocusedPaneID: UUID?
+    /// The record History was asked to show or the user picked there; nil for
+    /// one it shows by itself (⌘⇧A goes on from it).
+    @ObservationIgnored var viewedRecord: SessionKey?
+    /// Clicked notifications so far: a newer one ends the wait of the last (+Attention).
+    @ObservationIgnored var clicks = 0
     /// Brings the main window back, also after it was closed (MainView sets it).
     @ObservationIgnored var showMainWindow: (() -> Void)?
     /// What the launch-time reattach did (self-test environment evidence).
@@ -114,7 +117,7 @@ final class WorkspaceModel {
     var discardRevision = 0
     /// Navigation waiting for "discard the edit?" (alert shown while true).
     var isConfirmingNavigation = false
-    @ObservationIgnored var pendingNavigation: (@MainActor () -> Void)?
+    @ObservationIgnored var pendingNavigation: PendingNavigation?
     /// Asked to unregister (confirmation dialog shown while set).
     var barrackToRemove: Barrack?
     var isPalettePresented = false
@@ -585,8 +588,7 @@ extension WorkspaceModel {
         selectedBarrackID = hit.barrackID
         switch hit.source {
         case .session:
-            pendingSessionID = hit.title
-            destination = .history
+            showRecord(hit.title)
         case .wiki:
             pendingDocument = hit.file
             destination = .wiki
@@ -638,8 +640,7 @@ extension WorkspaceModel {
         switch notice.kind {
         case .stale:
             if let barrack = notice.barrackID { selectedBarrackID = barrack }
-            pendingSessionID = notice.sessionID
-            destination = .history
+            if let id = notice.sessionID { showRecord(id) } else { destination = .history }
         case .sync:
             syncAll(paths: health?.outdatedBarracks ?? [])
         case .registry, .daemon, .panes, .update:
@@ -648,7 +649,7 @@ extension WorkspaceModel {
             if let path = notice.sessionID { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         case .attention:
             guard let barrack = notice.barrackID else { return }
-            if let id = notice.sessionID { return show(session: id, in: barrack) }
+            if let id = notice.sessionID { return goTo(sessionID: id, in: barrack) }
             selectedBarrackID = barrack
             destination = .sessions
         }

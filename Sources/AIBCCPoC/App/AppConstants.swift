@@ -371,6 +371,8 @@ enum AppConstants {
         static let commandNames = 8
         /// While a path is typed, the folders on the way are not looked into.
         static let commandDelay: Duration = .milliseconds(200)
+        /// A folder that does not answer (a disk that is away) holds the adding no longer than this.
+        static let commandWait: Duration = .seconds(5)
     }
 
     enum Git {
@@ -378,6 +380,8 @@ enum AppConstants {
         static let visibleChanges = 200
         /// Filter names listed before the Git screen reads a repository.
         static let visibleFilters = 8
+        /// Of what git says when it cannot read the status.
+        static let problemLength = 300
     }
 
     enum CodexHooks {

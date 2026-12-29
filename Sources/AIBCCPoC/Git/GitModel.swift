@@ -96,7 +96,8 @@ struct GitRepository {
         var remote = ""
         var state = GitState()
         var log: [LogEntry] = []
-        /// What git said when the barrack is not in a repository (asked in English).
+        /// What git said when the barrack is not in a repository (asked in
+        /// English), or when its status could not be read.
         var problem = ""
 
         var isSubPath: Bool { !prefix.isEmpty }
@@ -165,8 +166,14 @@ struct GitRepository {
         var info = Info(isRepo: true, prefix: prefix.output)
         // First: the one command that runs the filters `reading` just checked.
         // Not into submodules: their settings name commands of their own.
-        info.state = GitState.parse(await raw(Self.readOptions + ["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty", "--", "."],
-                                              adding: Self.readEnvironment).output)
+        let status = await raw(Self.readOptions + ["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty", "--", "."],
+                               adding: Self.readEnvironment)
+        // Not an empty list of changes: that would read as "nothing to commit".
+        guard status.status == 0 else {
+            info.problem = Self.statusProblem(status.output, status.status)
+            return info
+        }
+        info.state = GitState.parse(status.output)
         info.root = await read(["rev-parse", "--show-toplevel"]).output
         let remote = await read(["remote", "get-url", "origin"])
         info.remote = remote.ok ? remote.output : ""
@@ -177,6 +184,13 @@ struct GitRepository {
             return parts.count == 4 ? LogEntry(hash: parts[0], subject: parts[1], author: parts[2], when: parts[3]) : nil
         } : []
         return info
+    }
+
+    /// Why `git status` gave no answer, in git's words if it said any.
+    static func statusProblem(_ output: String, _ status: Int32) -> String {
+        let said = ShownLine.of(output, limit: AppConstants.Git.problemLength)
+        guard said.isEmpty else { return said }
+        return status == AppConstants.ChildProcess.unknownStatus ? "git status가 제때 끝나지 않았습니다" : "git status가 실패했습니다(종료 코드 \(status))"
     }
 
     /// Stages and commits only the barrack's own changes (`--only` with a
@@ -206,6 +220,7 @@ struct GitRepository {
 
     /// `git push`, setting the upstream when the branch has none.
     func push(_ state: GitState) async -> Outcome {
+        guard !state.branch.isEmpty else { return Outcome(ok: false, output: "올릴 브랜치를 확인하지 못했습니다") }
         guard state.upstream == nil else { return await run(["push"]) }
         return await run(["push", "-u", "origin", state.branch])
     }

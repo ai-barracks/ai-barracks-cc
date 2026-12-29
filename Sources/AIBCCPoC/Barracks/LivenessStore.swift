@@ -13,7 +13,7 @@ final class LivenessStore {
     @ObservationIgnored private var barracks: [Barrack]
     @ObservationIgnored private var hasLooked = false
     /// Sessions that started needing the user since the last refresh.
-    @ObservationIgnored var onNewAttention: (([LiveSession]) -> Void)?
+    @ObservationIgnored var onNewAttention: (([NewAttention]) -> Void)?
 
     init(barracks: [Barrack]) {
         self.barracks = barracks
@@ -40,10 +40,6 @@ final class LivenessStore {
     func update(barracks newBarracks: [Barrack]) {
         barracks = newBarracks
         refresh()
-    }
-
-    func barrackID(of session: LiveSession) -> Barrack.ID? {
-        sessions.first { $0.value.contains { $0.id == session.id } }?.key
     }
 
     func sessions(of barrack: Barrack.ID) -> [LiveSession] { sessions[barrack] ?? [] }
