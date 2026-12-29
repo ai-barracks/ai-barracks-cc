@@ -115,6 +115,19 @@ struct GallerySuite {
                       evidence: ["captures": captures.joined(separator: ", ")], startedAt: start)]
     }
 
+    /// A barrack from elsewhere that brings commands of its own.
+    static func commandFolder(at folder: URL) {
+        let hook = #"[{"hooks":[{"type":"command","command":"true"}]}]"#
+        let files = ["agent.yaml": "name: shared_project\ncheck: \"npm test\"\n", "scripts/council.sh": "true\n",
+                     ".claude/settings.json": #"{"hooks":{"SessionStart":\#(hook),"PreToolUse":\#(hook),"Stop":\#(hook)}}"#,
+                     ".mcp.json": #"{"mcpServers":{"github":{},"postgres":{}}}"#]
+        for (name, text) in files {
+            let file = folder.appendingPathComponent(name)
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(text.utf8).write(to: file)
+        }
+    }
+
     /// The sheets that start an agent (2.12: the same options in both), each in
     /// a window of its own. Nothing is started.
     private func startSheets() async -> [String] {
@@ -134,6 +147,13 @@ struct GallerySuite {
             await capture("gallery-continue", NSSize(width: AppConstants.Handoff.sheetWidth, height: AppConstants.Handoff.sheetHeight),
                           HandoffSheet(workspace: workspace, target: HandoffTarget(sessionID: session.id, client: "claude"), barrack: barrack.path))
         }
+        // 2.14: what a folder can run, before it is added and before its status is read.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-gallery-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        Self.commandFolder(at: folder)
+        await capture("gallery-add-barrack", NSSize(width: 600, height: 420), AddBarrackSheet(workspace: workspace, path: folder.path))
+        await capture("gallery-git-question", NSSize(width: 620, height: 460),
+                      GitFilterQuestion(question: .init(names: ["filter.redact.clean", "filter.redact.process"], fingerprint: "")) {})
         return captures
     }
 }

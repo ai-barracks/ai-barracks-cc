@@ -123,6 +123,11 @@ enum AppConstants {
         static let interval: TimeInterval = 30
         static let toastLifetime: Duration = .seconds(10)
         static let maxToasts = 4
+        /// The part of a session's file read for its task (in the first lines).
+        static let taskHeadBytes = 64 * 1024
+        /// How long a clicked notification waits for terminals restored at launch.
+        static let attachWait: Duration = .seconds(5)
+        static let attachPoll: Duration = .milliseconds(100)
     }
 
     enum Documents {
@@ -359,9 +364,26 @@ enum AppConstants {
         static let gcInterval: TimeInterval = 60
     }
 
+    enum Barracks {
+        /// A settings file larger than this is not read when a folder is added.
+        static let commandFileLimit = 1 << 20
+        /// Names (hooks, MCP servers) listed from one file.
+        static let commandNames = 8
+        /// While a path is typed, the folders on the way are not looked into.
+        static let commandDelay: Duration = .milliseconds(200)
+        /// A look that takes longer (a slow disk) no longer holds the adding.
+        static let commandWait: Duration = .seconds(5)
+    }
+
     enum Git {
         /// Changes listed in the Git destination (the counts cover all).
         static let visibleChanges = 200
+        /// Filter names listed before the Git screen reads a repository.
+        static let visibleFilters = 8
+        /// Of what git says when it cannot read the status.
+        static let problemLength = 300
+        /// git's exit code when it gives up, after one last `fatal:` line.
+        static let fatalStatus: Int32 = 128
     }
 
     enum CodexHooks {

@@ -57,18 +57,29 @@ struct SessionHistoryView: View {
             }
         }
         .background(Tokens.work)
-        .task(id: barrack.id) { reload(); takePending(); selectNewestIfNone() }
+        .task(id: barrack.id) {
+            reload()
+            takePending()
+            selectNewestIfNone()
+            // The same id may be selected in both barracks: no change to see.
+            readDetail()
+            noteViewed()
+        }
         .onChange(of: filtered.map(\.id)) { selectNewestIfNone() }
         .onChange(of: workspace.pendingSessionID) { takePending() }
         .onChange(of: workspace.liveness.sessions) { reload() }
         .onChange(of: changes) {
             reload()
-            detail = selection.flatMap { SessionRecords.detail(barrackPath: barrack.path, id: $0) }
+            readDetail()
         }
         .onChange(of: selection) {
-            detail = selection.flatMap { SessionRecords.detail(barrackPath: barrack.path, id: $0) }
+            readDetail()
+            // Once left, the row shown by itself is one like the others.
+            let isPicked = selection != autoSelected
+            if isPicked { autoSelected = nil }
+            noteViewed()
             // Only a session the user opened counts as seen.
-            if selection != autoSelected { acknowledgeIfDone() }
+            if isPicked { acknowledgeIfDone() }
         }
     }
 
@@ -181,7 +192,24 @@ struct SessionHistoryView: View {
         query = ""
         // A session asked for by name is shown even if it is empty.
         if records.first(where: { $0.id == wanted })?.isEmpty == true { hideEmpty = false }
+        if autoSelected == wanted { autoSelected = nil }
         selection = wanted
+        noteViewed()
+    }
+
+    private func readDetail() {
+        detail = selection.flatMap { SessionRecords.detail(barrackPath: barrack.path, id: $0) }
+    }
+
+    /// Tells the model which record the user looks at: one that was picked,
+    /// not the newest one shown for want of a pick. One asked for that has no
+    /// record in the list stays as the model has it.
+    private func noteViewed() {
+        if let picked = selection, picked != autoSelected {
+            workspace.viewedRecord = SessionKey(barrackID: barrack.id, sessionID: picked)
+        } else if workspace.pendingSessionID == nil {
+            workspace.viewedRecord = nil
+        }
     }
 
     private func reload() {

@@ -1,10 +1,17 @@
 import Foundation
 
+/// A session that has just started needing the user, and whose it is.
+struct NewAttention: Equatable, Sendable {
+    let barrackID: Barrack.ID
+    let session: LiveSession
+}
+
 /// CC v1.6.1 watcher.rs rules, as pure functions (testable without time
 /// passing or notifications showing).
 enum HealthRules {
     static let staleAfter: TimeInterval = 2 * 3600
     static let suppressFor: TimeInterval = 3600
+    static let noTask = "(no task recorded)"
 
     struct ActiveSession: Equatable, Sendable {
         let id: String
@@ -21,7 +28,7 @@ enum HealthRules {
             guard columns.count >= 5, !columns[1].isEmpty else { return nil }
             let task = columns.count > 5 ? columns[5] : ""
             return ActiveSession(id: columns[1], client: columns[2],
-                                 task: task.isEmpty || task == "(starting)" ? "(no task recorded)" : task)
+                                 task: task.isEmpty || task == "(starting)" ? noTask : task)
         }
     }
 
@@ -52,9 +59,11 @@ enum HealthRules {
 
     /// Sessions that started needing the user since the previous look.
     /// The first look (no previous) announces nothing.
-    static func newlyNeedingAttention(previous: [String: [LiveSession]]?, current: [String: [LiveSession]]) -> [LiveSession] {
+    static func newlyNeedingAttention(previous: [String: [LiveSession]]?, current: [String: [LiveSession]]) -> [NewAttention] {
         guard let previous else { return [] }
-        let before = Set(previous.values.flatMap { $0 }.filter(\.needsAttention).map { "\($0.id)#\($0.state.rawValue)" })
-        return current.values.flatMap { $0 }.filter { $0.needsAttention && !before.contains("\($0.id)#\($0.state.rawValue)") }
+        return current.flatMap { barrackID, sessions in
+            let before = Dictionary((previous[barrackID] ?? []).filter(\.needsAttention).map { ($0.id, $0.state) }, uniquingKeysWith: { first, _ in first })
+            return sessions.filter { $0.needsAttention && before[$0.id] != $0.state }.map { NewAttention(barrackID: barrackID, session: $0) }
+        }
     }
 }

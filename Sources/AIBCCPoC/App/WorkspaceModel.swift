@@ -65,6 +65,8 @@ final class WorkspaceModel {
     var selectedBarrackID: Barrack.ID? {
         willSet { terminalHadFocus = isTerminalFocused() }
         didSet {
+            // A record asked for in the last barrack is not one of this one.
+            if oldValue != selectedBarrackID { pendingSessionID = nil }
             activateSelectedGrid()
             persist()
             // Hand keyboard focus over only if a terminal had it; keyboard
@@ -74,7 +76,14 @@ final class WorkspaceModel {
     }
     @ObservationIgnored private var terminalHadFocus = false
     /// The terminal that last took keyboard focus (focusedSlot fallback).
-    @ObservationIgnored private var lastFocusedPaneID: UUID?
+    @ObservationIgnored private(set) var lastFocusedPaneID: UUID?
+    /// The record History was asked to show or the user picked there; nil for
+    /// one it shows by itself (⌘⇧A goes on from it).
+    @ObservationIgnored var viewedRecord: SessionKey?
+    /// Clicked notifications so far: a newer one ends the wait of the last (+Attention).
+    @ObservationIgnored var clicks = 0
+    /// Brings the main window back, also after it was closed (MainView sets it).
+    @ObservationIgnored var showMainWindow: (() -> Void)?
     /// What the launch-time reattach did (self-test environment evidence).
     @ObservationIgnored private(set) var restoreSummary = "not attempted"
     /// Saved panes this launch does not show: all of them when the daemon's
@@ -110,7 +119,7 @@ final class WorkspaceModel {
     var discardRevision = 0
     /// Navigation waiting for "discard the edit?" (alert shown while true).
     var isConfirmingNavigation = false
-    @ObservationIgnored var pendingNavigation: (@MainActor () -> Void)?
+    @ObservationIgnored var pendingNavigation: PendingNavigation?
     /// Asked to unregister (confirmation dialog shown while set).
     var barrackToRemove: Barrack?
     var isPalettePresented = false
@@ -474,20 +483,6 @@ extension WorkspaceModel {
         return pane
     }
 
-    /// ⌘⇧A: the next session that needs the user (blocked first), in the
-    /// fixed barrack order. Selects its barrack and focuses the pane that
-    /// runs it; a `done` is acknowledged on arrival (never a `blocked`).
-    @discardableResult
-    func goToNextAttention() -> LiveSession? {
-        let candidates = barracks.flatMap { barrack in
-            liveness.sessions(of: barrack.id).filter(\.needsAttention).map { (barrack, $0) }
-        }
-        guard let (barrack, session) = candidates.first(where: { $0.1.state == .blocked }) ?? candidates.first else {
-            return nil
-        }
-        return goTo(session, in: barrack)
-    }
-
     /// Sessions that need the user, in every barrack: waiting for input
     /// first, then crashed, then finished and not yet seen; newest first
     /// within each (the "주의" list, 2026-11-23 feedback: the count said
@@ -529,7 +524,7 @@ extension WorkspaceModel {
         grids[barrackID]?.panes.filter { !$0.hasExited }.count ?? 0
     }
 
-    /// Shows the terminal that runs `session` (or the barrack's screen when
+    /// Shows the terminal that runs `session` (or its record in History when
     /// none here does); a finished one counts as seen.
     @discardableResult
     func goTo(_ session: LiveSession, in barrack: Barrack) -> LiveSession? {
@@ -595,8 +590,7 @@ extension WorkspaceModel {
         selectedBarrackID = hit.barrackID
         switch hit.source {
         case .session:
-            pendingSessionID = hit.title
-            destination = .history
+            showRecord(hit.title)
         case .wiki:
             pendingDocument = hit.file
             destination = .wiki
@@ -615,6 +609,7 @@ extension WorkspaceModel {
 
     fileprivate func startBackgroundWork() {
         liveness.onNewAttention = { [weak self] sessions in self?.announce(sessions) }
+        notices.onClick = { [weak self] target in self?.open(clicked: target) }
         guard !isSelfTest else { return }
         let monitor = HealthMonitor(workspace: self, notices: notices)
         health = monitor
@@ -640,24 +635,18 @@ extension WorkspaceModel {
         }
     }
 
-    private func announce(_ sessions: [LiveSession]) {
-        for session in sessions {
-            let barrackID = liveness.barrackID(of: session)
-            let name = barracks.first { $0.id == barrackID }?.name ?? ""
-            notices.post(AppNotice(kind: .attention, title: "\(name): \(session.state.label)",
-                                   body: session.id, actionLabel: "이동", barrackID: barrackID, sessionID: session.id))
-        }
-    }
-
     /// A toast's action.
     func perform(_ notice: AppNotice) {
+        if notice.kind == .attention, let target = notice.target {
+            notices.dismiss(notice.id)
+            return go(to: target)
+        }
         guard !editInProgress || !notice.kind.navigates else { return navigate { [weak self] in self?.perform(notice) } }
         notices.dismiss(notice.id)
         switch notice.kind {
         case .stale:
             if let barrack = notice.barrackID { selectedBarrackID = barrack }
-            pendingSessionID = notice.sessionID
-            destination = .history
+            if let id = notice.sessionID { showRecord(id) } else { destination = .history }
         case .sync:
             syncAll(paths: health?.outdatedBarracks ?? [])
         case .registry, .daemon, .panes, .update:
@@ -666,7 +655,7 @@ extension WorkspaceModel {
             if let path = notice.sessionID { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
         case .attention:
             guard let barrack = notice.barrackID else { return }
-            if let id = notice.sessionID { return show(session: id, in: barrack) }
+            if let id = notice.sessionID { return goTo(sessionID: id, in: barrack) }
             selectedBarrackID = barrack
             destination = .sessions
         }
@@ -724,6 +713,10 @@ extension WorkspaceModel {
 
     func selectPane(id paneID: UUID) {
         guard let index = panes.firstIndex(where: { $0.id == paneID }) else { return }
+        guard !editInProgress else {
+            // Closed while the question is open: nowhere to go.
+            return navigate(while: { [weak self] in self?.panes.contains { $0.id == paneID } ?? false }) { [weak self] in self?.selectPane(id: paneID) }
+        }
         guard index < layout.paneCount else { return show(paneID, inSlot: focusedSlot ?? 0) }
         destination = .sessions
         focusWhenAttached(panes[index])

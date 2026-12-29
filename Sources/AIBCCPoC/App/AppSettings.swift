@@ -16,6 +16,12 @@ enum AppSettings {
     static let lineHeightStep = 0.1
     /// The first-run sheet (new barrack defaults, aib 1.9.0) was shown once.
     static let firstRunShownKey = "firstRunDefaultsShown"
+    /// Notifications name the session's task (on unless turned off).
+    static let noticeTaskKey = "noticeShowsTask"
+
+    static func showsTaskInNotices(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: noticeTaskKey) as? Bool ?? true
+    }
 
     struct Terminal: Equatable {
         var fontSize = Double(AppConstants.Terminal.fontSize)
@@ -91,6 +97,7 @@ struct SettingsView: View {
             Section("세션") {
                 Toggle("앱 종료 시 세션 유지", isOn: $keepSessions).disabled(workspace.daemon == nil)
             }
+            NoticeSettingsSection()
             Section {
                 Button("기본값과 이 Mac의 상태 보기…") { workspace.isFirstRunPresented = true }
             } header: {
@@ -128,6 +135,21 @@ struct SettingsView: View {
             let path = workspace.selectedBarrack?.path ?? NSHomeDirectory()
             let output = await AibShell.run("aib version", in: path).trimmingCharacters(in: .whitespacesAndNewlines)
             aibVersion = output.isEmpty ? "찾을 수 없음 (PATH)" : output
+        }
+    }
+}
+
+private struct NoticeSettingsSection: View {
+    @AppStorage(AppSettings.noticeTaskKey) private var showsTask = true
+
+    var body: some View {
+        Section {
+            Toggle("알림에 작업 이름 표시", isOn: $showsTask)
+        } header: {
+            Text("알림")
+        } footer: {
+            Text("끄면 세션 ID가 나옵니다. 잠금 화면이나 화면 공유에 작업 이름이 보이는 것이 걱정될 때 끄세요.")
+                .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
         }
     }
 }

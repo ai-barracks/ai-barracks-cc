@@ -96,7 +96,8 @@ struct GitRepository {
         var remote = ""
         var state = GitState()
         var log: [LogEntry] = []
-        /// What git said when the barrack is not in a repository (asked in English).
+        /// What git said when the barrack is not in a repository (asked in
+        /// English), or when its status could not be read.
         var problem = ""
 
         var isSubPath: Bool { !prefix.isEmpty }
@@ -128,34 +129,71 @@ struct GitRepository {
         return kept.merging(["GIT_TERMINAL_PROMPT": "0"]) { $1 }.merging(extra) { $1 }
     }
 
+    static let executable = URL(fileURLWithPath: "/usr/bin/git")
+
+    /// Showing a repository must not run what its settings name: the
+    /// fsmonitor program, the signature checker, hooks (`status` runs
+    /// post-index-change when it writes the index).
+    static let readOptions = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "-c", "core.hooksPath=/dev/null"]
+    /// Nor fetch what a partial clone lacks, by a command its remote names.
+    /// No optional locks: `status` does not write the index, so a hook given
+    /// in the settings (git 2.54 on; hooksPath says nothing of those) has no
+    /// reason to run, and an agent's own git never finds the index locked.
+    static let readEnvironment = ["GIT_NO_LAZY_FETCH": "1", "GIT_OPTIONAL_LOCKS": "0"]
+
     /// `english`: git's messages untranslated (LC_ALL=C), for the answers
-    /// the app reads rather than shows.
+    /// the app reads rather than shows. What the user asked for runs as is.
     func run(_ arguments: [String], english: Bool = false) async -> Outcome {
-        var complete = Self.environment(extra: environment)
-        if english { complete["LC_ALL"] = "C" }
-        let result = await ProcessOutput.runWithStatus(URL(fileURLWithPath: "/usr/bin/git"), ["-C", directory] + arguments,
-                                                       in: directory, completeEnvironment: complete)
+        await run(arguments, adding: english ? ["LC_ALL": "C"] : [:])
+    }
+
+    private func run(_ arguments: [String], adding more: [String: String]) async -> Outcome {
+        let result = await raw(arguments, adding: more)
         return Outcome(ok: result.status == 0, output: result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// What `info` reads on its own, without the user asking for it.
+    private func read(_ arguments: [String], english: Bool = false) async -> Outcome {
+        await run(Self.readOptions + arguments, adding: Self.readEnvironment.merging(english ? ["LC_ALL": "C"] : [:]) { $1 })
     }
 
     /// git's answer, read in English, for a folder that is in no repository.
     static func notARepository(_ message: String) -> Bool { message.contains("not a git repository") }
 
     func info(logCount: Int = 30) async -> Info {
-        let prefix = await run(["rev-parse", "--show-prefix"])
-        guard prefix.ok else { return Info(problem: await run(["rev-parse", "--show-toplevel"], english: true).output) }
+        let prefix = await read(["rev-parse", "--show-prefix"])
+        guard prefix.ok else { return Info(problem: await read(["rev-parse", "--show-toplevel"], english: true).output) }
         var info = Info(isRepo: true, prefix: prefix.output)
-        info.root = await run(["rev-parse", "--show-toplevel"]).output
-        let remote = await run(["remote", "get-url", "origin"])
+        // First: the one command that runs the filters `reading` just checked.
+        // Not into submodules: their settings name commands of their own.
+        let status = await raw(Self.readOptions + ["status", "--porcelain=v2", "--branch", "-z", "--ignore-submodules=dirty", "--", "."],
+                               adding: Self.readEnvironment)
+        // Not an empty list of changes: that would read as "nothing to commit".
+        guard status.status == 0 else {
+            info.problem = Self.statusProblem(status.output, status.status)
+            return info
+        }
+        info.state = GitState.parse(status.output)
+        info.root = await read(["rev-parse", "--show-toplevel"]).output
+        let remote = await read(["remote", "get-url", "origin"])
         info.remote = remote.ok ? remote.output : ""
-        info.state = GitState.parse(await raw(["status", "--porcelain=v2", "--branch", "-z", "--", "."]))
         let separator = "\u{1F}"
-        let log = await run(["log", "-\(logCount)", "--format=%h\(separator)%s\(separator)%an\(separator)%ar", "--", "."])
+        let log = await read(["log", "-\(logCount)", "--format=%h\(separator)%s\(separator)%an\(separator)%ar", "--", "."])
         info.log = log.ok ? log.output.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: Character(separator), omittingEmptySubsequences: false).map(String.init)
             return parts.count == 4 ? LogEntry(hash: parts[0], subject: parts[1], author: parts[2], when: parts[3]) : nil
         } : []
         return info
+    }
+
+    /// Why `git status` gave no answer: the `fatal:` line git ends with, else
+    /// how it ended. Never the rest: an `error:` line repeats the filter command
+    /// with its arguments, and the filter itself may have said anything.
+    static func statusProblem(_ output: String, _ status: Int32) -> String {
+        guard status != AppConstants.ChildProcess.unknownStatus else { return "git status가 제때 끝나지 않았습니다" }
+        let reason = output.split { $0.isNewline || $0 == "\0" }.last { $0.hasPrefix("fatal: ") }
+        guard status == AppConstants.Git.fatalStatus, let reason else { return "git status가 실패했습니다(종료 코드 \(status))" }
+        return ShownLine.of(String(reason), limit: AppConstants.Git.problemLength)
     }
 
     /// Stages and commits only the barrack's own changes (`--only` with a
@@ -185,13 +223,14 @@ struct GitRepository {
 
     /// `git push`, setting the upstream when the branch has none.
     func push(_ state: GitState) async -> Outcome {
+        guard !state.branch.isEmpty else { return Outcome(ok: false, output: "올릴 브랜치를 확인하지 못했습니다") }
         guard state.upstream == nil else { return await run(["push"]) }
         return await run(["push", "-u", "origin", state.branch])
     }
 
     /// Porcelain output keeps leading spaces and NULs: no trimming.
-    private func raw(_ arguments: [String]) async -> String {
-        await ProcessOutput.runWithStatus(URL(fileURLWithPath: "/usr/bin/git"), ["-C", directory] + arguments,
-                                          in: directory, completeEnvironment: Self.environment(extra: environment)).output
+    private func raw(_ arguments: [String], adding more: [String: String]) async -> (output: String, status: Int32) {
+        await ProcessOutput.runWithStatus(Self.executable, ["-C", directory] + arguments, in: directory,
+                                          completeEnvironment: Self.environment(extra: environment).merging(more) { $1 })
     }
 }

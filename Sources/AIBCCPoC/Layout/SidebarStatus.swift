@@ -103,6 +103,14 @@ struct AttentionPopover: View {
     let workspace: WorkspaceModel
     let close: () -> Void
 
+    struct Row: Identifiable {
+        let barrack: Barrack
+        let session: LiveSession
+        var id: SessionKey { SessionKey(barrackID: barrack.id, sessionID: session.id) }
+    }
+
+    static func rows(_ items: [(barrack: Barrack, session: LiveSession)]) -> [Row] { items.map { Row(barrack: $0.barrack, session: $0.session) } }
+
     var body: some View {
         let attention = workspace.attentionItems
         let working = workspace.workingItems
@@ -124,7 +132,7 @@ struct AttentionPopover: View {
                 Text("주의 — 입력 대기(에이전트가 답을 기다림), 비정상 종료, 완료(끝났는데 아직 안 봄, 12시간 이내)")
                 Text("작업 중 — 지금 응답을 만들고 있는 세션. 입력을 기다리는 동안은 세지 않습니다")
                 Text("응답 없음 — 작업 중이라고 한 뒤 3분 넘게 소식이 없는 세션(세지 않음). 오래됐다면 터미널을 확인하세요")
-                Text("aib start로 시작한 Claude·Codex 세션만 셉니다. 누르면 그 터미널로 갑니다(⌘⇧A: 다음 주의)")
+                Text("aib start로 시작한 Claude·Codex 세션만 셉니다. 누르면 그 터미널로, 없으면 History의 세션 기록으로 갑니다(⌘⇧A: 다음 주의)")
             }
             .font(Tokens.Font.meta)
             .foregroundStyle(Tokens.textTertiary)
@@ -141,7 +149,7 @@ struct AttentionPopover: View {
             if items.isEmpty {
                 Text(empty).font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
             }
-            ForEach(items, id: \.session.id) { item in
+            ForEach(Self.rows(items)) { item in
                 Button {
                     close()
                     workspace.goTo(item.session, in: item.barrack)
@@ -171,7 +179,7 @@ private struct SessionLine: View {
                     Spacer(minLength: 4)
                     Text(Self.age(session.ageSeconds)).font(Tokens.Font.numeric).foregroundStyle(Tokens.textTertiary)
                 }
-                Text(terminal.map { "터미널: \($0)" } ?? "이 앱의 터미널에서 돌지 않음 — 배럭 화면으로")
+                Text(terminal.map { "터미널: \($0)" } ?? "이 앱의 터미널에서 돌지 않음 — History의 세션 기록으로")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(1).truncationMode(.middle)
             }
         }

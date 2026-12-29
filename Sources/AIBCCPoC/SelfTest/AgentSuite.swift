@@ -662,14 +662,14 @@ struct AgentSuite {
             workspace.cancelNavigation()
         }
         let pane = workspace.panes.first
-        if let pane { asks("pane menu") { workspace.bringToFront(id: pane.id) } } else { failures.append("no pane") }
+        if let pane { asks("pane menu") { workspace.selectPane(id: pane.id) } } else { failures.append("no pane") }
         asks("notice") {
             workspace.perform(AppNotice(kind: .stale, title: "t", body: "", actionLabel: nil,
                                         barrackID: workspace.selectedBarrackID, sessionID: nil))
         }
         asks("new pane") { _ = workspace.runInPane(title: "nv", command: "true") }
         let revision = workspace.discardRevision
-        if let pane { workspace.bringToFront(id: pane.id) }
+        if let pane { workspace.selectPane(id: pane.id) }
         workspace.confirmNavigation()
         if workspace.discardRevision != revision + 1 || workspace.editInProgress || workspace.destination != .sessions {
             failures.append("discard \(workspace.discardRevision - revision) \(workspace.destination)")

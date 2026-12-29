@@ -93,7 +93,7 @@ struct UnitSuite {
         let fresh = HealthRules.newlyNeedingAttention(previous: ["b": [session("a", .working)]], current: ["b": [session("a", .blocked)]])
         let again = HealthRules.newlyNeedingAttention(previous: ["b": [session("a", .blocked)]], current: ["b": [session("a", .blocked)]])
         let next = HealthRules.newlyNeedingAttention(previous: ["b": [session("a", .blocked)]], current: ["b": [session("a", .done)]])
-        let ok = first.isEmpty && fresh.map(\.id) == ["a"] && again.isEmpty && next.map(\.state) == [.done]
+        let ok = first.isEmpty && fresh.map(\.session.id) == ["a"] && again.isEmpty && next.map(\.session.state) == [.done]
             && SyncAll.command(quotedPaths: "'/a' '/b'").hasPrefix("for p in '/a' '/b'; do aib sync --dry-run \"$p\"; done && printf")
         return .make("HM-01b", "주의 알림: 첫 화면은 조용히, 새로 blocked·done이 된 것만, 같은 상태는 다시 알리지 않음",
                      status: ok ? .pass : .fail, cause: .app, startedAt: start)
