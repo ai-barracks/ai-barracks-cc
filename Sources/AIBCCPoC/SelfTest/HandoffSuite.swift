@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 
 /// History › Continue through `aib handoff` (aib 1.7.0): reading aib's JSON
 /// out of merged login-shell output, telling an old aib from a failure,
@@ -10,7 +11,7 @@ struct HandoffSuite {
     """#
 
     func run() -> [TestResult] {
-        [parsing(), classification(), commands(), addPaths(), continueLog()]
+        [parsing(), classification(), commands(), addPaths(), continueLog(), wholeCheck()]
     }
 
     private func check(_ id: String, _ title: String, _ failures: [String], _ start: ContinuousClock.Instant) -> TestResult {
@@ -102,6 +103,27 @@ struct HandoffSuite {
         let dated = HandoffPreview.Item(id: "a:2", path: "a", line: 2, date: "2026-11-30", kind: "wiki", text: "[2026-11-30] x", score: 1, matched: [], renderBytes: 1)
         if HandoffSheet.dated(item) != "[2026-11-13] native" || HandoffSheet.dated(dated) != "[2026-11-30] x" { failures.append("date tag") }
         return check("HO-04", "직접 추가 = 배럭 안 일반 파일만(절대·..·없음·링크·폴더·링크 폴더로 밖 거부), 날짜 표시", failures, start)
+    }
+
+    /// What aib adds when the code changed since the check is the last thing in
+    /// the Check, after the command: measured as laid out in the sheet.
+    private func wholeCheck() -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        func height(check: String? = nil, log: [String] = []) -> CGFloat {
+            let summary = HandoffPreview.Summary(task: "", log: log, decisions: [], blockers: [], retries: [], done: nil, check: check, corrections: nil)
+            let width = AppConstants.Handoff.sheetWidth - 2 * Tokens.Spacing.l
+            return NSHostingView(rootView: HandoffSummaryView(summary: summary).frame(width: width, alignment: .leading)).fittingSize.height
+        }
+        let command = String(repeating: "aib skills doctor && aib wiki lint | awk '{print}' ", count: 6)
+        let text = "`\(command)` — aib check run, exit 0, 4초 → 통과 (aib check run: 확인한 뒤 코드가 바뀜)"
+        let line = height(log: ["가", "나"]) - height(log: ["가"])
+        let whole = height(check: text), short = height(check: "통과"), longer = height(check: text + command)
+        if whole < short + 2 * line { failures.append("a long Check is cut: \(whole), one line \(short), line \(line)") }
+        if longer <= whole { failures.append("a longer Check takes no more room: \(longer), \(whole)") }
+        let entry = height(log: [text]), other = height(log: [text + command])
+        if entry != other || entry >= whole { failures.append("the other rows keep their limit: \(entry), \(other), Check \(whole)") }
+        return check("HO-06", "인계 시트의 Check = 자르지 않고 끝까지(aib가 끝에 붙이는 '확인한 뒤 코드가 바뀜'), 다른 줄은 두 줄까지", failures, start)
     }
 
     /// Experiment E1: the sheet's choice as one JSON line, appended only into a

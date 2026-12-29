@@ -13,11 +13,19 @@ struct HandoffPreview: Decodable, Equatable, Sendable {
         let done, check: String?
         /// aib 1.10.
         let corrections: [String]?
+        static let checkTitle = "Check"
 
-        struct Row: Equatable, Identifiable, Sendable { let title: String; let items: [String]; var id: String { title } }
+        struct Row: Equatable, Identifiable, Sendable {
+            let title: String
+            let items: [String]
+            var id: String { title }
+            /// A Check ends with its result, and aib adds there that the code
+            /// changed since: never cut.
+            var lineLimit: Int? { title == Summary.checkTitle ? nil : AppConstants.Handoff.summaryLines }
+        }
         /// What the sheet shows, in order: the limits of the work before what happened.
         var rows: [Row] {
-            [("Done", [done ?? ""]), ("Check", [check ?? ""]), ("최근 Log", log), ("Decisions", decisions),
+            [("Done", [done ?? ""]), (Self.checkTitle, [check ?? ""]), ("최근 Log", log), ("Decisions", decisions),
              ("Blockers", blockers), ("Retries", retries), ("Corrections", corrections ?? [])]
                 .map { Row(title: $0.0, items: $0.1.filter { !$0.isEmpty }) }.filter { !$0.items.isEmpty }
         }
