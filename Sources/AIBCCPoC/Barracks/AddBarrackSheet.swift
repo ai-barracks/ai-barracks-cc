@@ -11,9 +11,10 @@ import SwiftUI
 ///   each comes from; syncing it is a separate, previewed step.
 /// - aib older than 1.9.0: the 2.5 sheet (folder only, init + sync).
 /// - Whatever runs `aib init`: init sets Claude Code's and Codex CLI's session
-///   hooks (Codex's can be opted out of). With an aib up to 1.21.0, or one
-///   whose version was not read, the person first agrees that init may also
-///   change the global hooks of CLIs other than those two.
+///   hooks (Codex's can be opted out of). With an aib up to 1.21.0, one
+///   whose version was not read, or the older-aib init + sync (always), the
+///   person first agrees that init may also change the global hooks of CLIs
+///   other than those two.
 struct AddBarrackSheet: View {
     let workspace: WorkspaceModel
     @Environment(\.dismiss) private var dismiss
@@ -63,9 +64,17 @@ struct AddBarrackSheet: View {
     /// `aib init` runs from here: a new folder, or a barrack only an older
     /// aib can register (init + sync).
     private var runsInit: Bool { !trimmed.isEmpty && (!isExistingBarrack || addFailure?.isOldAib == true) }
-    private var needsHookConsent: Bool { runsInit && AddBarrackRules.initNeedsHookConsent(aib: initAib?.version) }
+    /// createLegacy runs: the shell's own (older) aib, not the verified one,
+    /// so its consent never rests on the version read.
+    private var runsLegacyInit: Bool {
+        !trimmed.isEmpty && (isExistingBarrack ? addFailure?.isOldAib == true : isLegacyAib)
+    }
+    private var needsHookConsent: Bool {
+        runsInit && (runsLegacyInit || AddBarrackRules.initNeedsHookConsent(aib: initAib?.version))
+    }
     private var hookConsentMissing: Bool { needsHookConsent && !hookConsent }
     private var initAibLabel: String {
+        if runsLegacyInit { return "이전 방식 init + sync" }
         guard let initAib else { return "버전 확인 안 됨" }
         return "v" + initAib.version.description
     }

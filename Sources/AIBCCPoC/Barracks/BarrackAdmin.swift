@@ -55,7 +55,11 @@ enum BarrackAdmin {
     static let initEnd = "__AIB_INIT_END__"
     /// The markers keep the profile files' output (e.g. "Python 3.12.0") out;
     /// the empty line before the end marker keeps it on a line of its own.
-    static let initAibProbe = "aib_path=$(whence -p aib) || exit 1; print -r -- \(initBegin); print -r -- \"$aib_path\"; "
+    /// `whence -w` first: `whence -p` skips a function or alias named `aib`,
+    /// which the shell (preview, the older-aib init) would run instead, so
+    /// anything but a plain file command is "not read" (= ask).
+    static let initAibProbe = "[[ $(whence -w aib) == 'aib: command' ]] || exit 1; "
+        + "aib_path=$(whence -p aib) || exit 1; print -r -- \(initBegin); print -r -- \"$aib_path\"; "
         + aibEnvironment + "\"$aib_path\" version || exit 1; print -rl -- '' \(initEnd)"
 
     static func initAib(environment: [String: String] = [:]) async -> InitAib? {
