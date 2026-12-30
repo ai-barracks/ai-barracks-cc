@@ -10,13 +10,16 @@ struct GitView: View {
     var changes = 0
     @State private var screen: GitScreenState
     @State private var result: GitRepository.Outcome?
+    @State private var auto: GitAutoState
     @State private var confirmPush = false
     @State private var confirmInit = false
 
-    /// `screen`: a self-test brings its own, to read it.
-    init(workspace: WorkspaceModel, barrack: Barrack, changes: Int = 0, screen: GitScreenState = GitScreenState()) {
+    /// `screen`, `auto`: a self-test brings its own, to read them.
+    init(workspace: WorkspaceModel, barrack: Barrack, changes: Int = 0, screen: GitScreenState = GitScreenState(),
+         auto: GitAutoState = .shared) {
         (self.workspace, self.barrack, self.changes) = (workspace, barrack, changes)
         _screen = State(initialValue: screen)
+        _auto = State(initialValue: auto)
     }
 
     private var info: GitRepository.Info { screen.info }
@@ -47,7 +50,10 @@ struct GitView: View {
             case .repository:
                 content
             case .notRepository:
-                notRepository
+                VStack(spacing: 0) {
+                    GitAutoSection(state: auto, barrack: barrack, revision: revision, onlyWhenOn: true)
+                    notRepository
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -97,6 +103,7 @@ struct GitView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Tokens.Spacing.l) {
                 summary
+                GitAutoSection(state: auto, barrack: barrack, revision: revision)
                 changeList
                 commitBox
                 if let result { outcome(result) }
@@ -104,6 +111,11 @@ struct GitView: View {
             }
             .padding(Tokens.Spacing.l)
         }
+    }
+
+    /// What an automatic commit or push would have moved.
+    private var revision: String {
+        [info.log.first?.hash ?? "", info.state.branch, "\(info.state.ahead)", info.state.upstream ?? "", info.remote].joined(separator: "\n")
     }
 
     private var summary: some View {

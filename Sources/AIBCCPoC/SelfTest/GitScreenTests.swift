@@ -93,13 +93,16 @@ enum GitScreenTests {
         let barracks = ["a", "b"].map { Barrack(name: $0, path: fixture.root.appendingPathComponent($0).path, description: nil) }
         for barrack in barracks { _ = await fixture.repository(barrack.name) }
         let (a, b) = (barracks[0], barracks[1]), model = WorkspaceModel(barracks: barracks, daemon: nil), screen = GitScreenState()
+        // Not the user's aib: only commits and messages are looked at here.
+        let auto = GitAutoState { _, _, _ in ("[ERR] Unknown command: git", 1) }
         model.selectedBarrackID = a.id
-        let host = NSHostingView(rootView: GitView(workspace: model, barrack: a, screen: screen))
+        let host = NSHostingView(rootView: GitView(workspace: model, barrack: a, screen: screen, auto: auto))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 500), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.contentView = host
-        func box(_ view: NSView) -> NSTextField? { (view as? NSTextField) ?? view.subviews.lazy.compactMap { box($0) }.first }
+        // The one that can be typed in: other text on the screen may be a field too.
+        func box(_ view: NSView) -> NSTextField? { (view as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? view.subviews.lazy.compactMap { box($0) }.first }
         func wait(_ condition: () -> Bool) async -> Bool {
             for _ in 0 ..< 60 {
                 host.layoutSubtreeIfNeeded()
@@ -114,17 +117,17 @@ enum GitScreenTests {
         screen.begin(a.id)
         guard await wait({ box(host)?.stringValue == "a의 변경" }) else { return ["the message is not in the box"] }
         model.selectedBarrackID = b.id
-        host.rootView = GitView(workspace: model, barrack: b, screen: screen)
+        host.rootView = GitView(workspace: model, barrack: b, screen: screen, auto: auto)
         guard await wait({ screen.shownFor == b.id && box(host) != nil }) else { return ["b did not show"] }
         var failures: [String] = []
         if let text = box(host)?.stringValue, !text.isEmpty { failures.append("b's message box says \(text)") }
         if screen.isWorking(in: b.id) { failures.append("b is held up by a") }
         fixture.write("b/new.txt", "new\n")
-        host.rootView = GitView(workspace: model, barrack: b, changes: 1, screen: screen)
+        host.rootView = GitView(workspace: model, barrack: b, changes: 1, screen: screen, auto: auto)
         if !(await wait { screen.info.state.changes.count == 1 }) { failures.append("a new file in b is not shown") }
         screen.end(a.id)
         model.selectedBarrackID = a.id
-        host.rootView = GitView(workspace: model, barrack: a, changes: 1, screen: screen)
+        host.rootView = GitView(workspace: model, barrack: a, changes: 1, screen: screen, auto: auto)
         if !(await wait { screen.shownFor == a.id && box(host)?.stringValue == "a의 변경" }) { failures.append("a's message is gone") }
         screen.write("a의 다음 변경", in: a.id)
         screen.clear(committed: "a의 변경", in: a.id)

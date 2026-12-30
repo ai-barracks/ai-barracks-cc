@@ -384,6 +384,8 @@ enum AppConstants {
         static let visibleChanges = 200
         /// Filter names listed before the Git screen reads a repository.
         static let visibleFilters = 8
+        /// Files listed when automatic commit or push stopped at them.
+        static let visibleAutoFiles = 10
         /// Of what git says when it cannot read the status.
         static let problemLength = 300
         /// git's exit code when it gives up, after one last `fatal:` line.
