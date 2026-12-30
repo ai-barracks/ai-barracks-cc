@@ -101,7 +101,8 @@ enum GitScreenTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.contentView = host
-        func box(_ view: NSView) -> NSTextField? { (view as? NSTextField) ?? view.subviews.lazy.compactMap { box($0) }.first }
+        // The one that can be typed in: other text on the screen may be a field too.
+        func box(_ view: NSView) -> NSTextField? { (view as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? view.subviews.lazy.compactMap { box($0) }.first }
         func wait(_ condition: () -> Bool) async -> Bool {
             for _ in 0 ..< 60 {
                 host.layoutSubtreeIfNeeded()
