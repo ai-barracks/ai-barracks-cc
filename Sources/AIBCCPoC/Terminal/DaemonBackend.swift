@@ -64,6 +64,10 @@ struct DaemonBackend: Sendable {
 
     static func shutdownSessions(at socketPath: String) {
         _ = FrameRequest.send(Frame(.shutdown), to: socketPath)
+        // Until the daemon has read it, a new terminal would still connect to
+        // it and then be refused. One from before 2.14.2 stays reachable.
+        let deadline = Date().addingTimeInterval(AppConstants.Daemon.releaseTimeout)
+        while isReachable(at: socketPath), Date() < deadline { usleep(AppConstants.Daemon.startPollMicroseconds / 10) }
     }
 
     /// Connects to a running daemon or starts one in its own session
@@ -115,7 +119,9 @@ struct DaemonBackend: Sendable {
         _ = frames.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) }
     }
 
-    private var isReachable: Bool {
+    private var isReachable: Bool { Self.isReachable(at: socketPath) }
+
+    private static func isReachable(at socketPath: String) -> Bool {
         guard let fd = UnixSocket.connect(path: socketPath) else { return false }
         close(fd)
         return true

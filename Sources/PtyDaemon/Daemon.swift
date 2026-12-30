@@ -258,6 +258,9 @@ final class Daemon: @unchecked Sendable {
         isServing = false
         listener?.cancel()
         unlink(socketPath)
+        // Unlocked, not just closed: a child between fork and exec still
+        // holds a copy of the descriptor.
+        flock(lock, LOCK_UN)
         close(lock)
     }
 

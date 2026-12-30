@@ -88,6 +88,8 @@ enum AppConstants {
         static let startTimeout: TimeInterval = 3
         /// A daemon from before 2.14.2, told to quit, goes on serving for 4 seconds.
         static let quitTimeout: TimeInterval = 8
+        /// How long to wait for a daemon told to quit to give up its socket.
+        static let releaseTimeout: TimeInterval = 0.5
         /// A daemon from before HELLO never answers it.
         static let helloTimeout: Double = 1
         static let legacyInputRefusal = "input refused:"
