@@ -34,6 +34,9 @@ struct BarrackSidebar: View {
                 HStack {
                     Text("배럭")
                     Spacer()
+                    Button { workspace.isUsageSheetPresented = true } label: { Image(systemName: UsageSheet.symbol) }
+                        .buttonStyle(.borderless)
+                        .help("토큰 사용량: 배럭별 비교")
                     Menu {
                         Button("배럭 추가…") { workspace.isAddBarrackPresented = true }
                         Button("목록 새로 고침 (aib barracks refresh)") { workspace.refreshBarracks() }

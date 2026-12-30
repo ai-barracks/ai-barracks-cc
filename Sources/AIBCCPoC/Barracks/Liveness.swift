@@ -72,6 +72,10 @@ struct LiveSession: Identifiable, Sendable, Equatable {
     var movedTo: String?
     /// aib's `lstart`: with the pid, the process and not only its number.
     var processStart = ""
+    /// Who reports: `claude_hook` or `codex_hook`.
+    var source = ""
+    /// Claude's own ID of the conversation (aib 1.17.1), which names its transcript.
+    var conversation: String?
 
     /// The ring is for what needs you now. A `blocked` process is waiting
     /// for as long as it lives; a `done` or `crashed` nobody looked at for
@@ -109,9 +113,10 @@ enum LivenessReader {
             )
             let session = LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
                                       cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
-                                      updatedAt: timestamp, event: event, pidState: process, processStart: started)
+                                      updatedAt: timestamp, event: event, pidState: process, processStart: started,
+                                      source: json["source"] as? String ?? "", conversation: json["conversation"] as? String)
             // Codex's shared server runs several sessions at once: only Claude's.
-            let isClaude = json["source"] as? String == "claude_hook"
+            let isClaude = session.source == "claude_hook"
             return (session, isClaude && process == .alive ? "\(pid) \(started)" : nil)
         }
         .sorted { ($0.0.updatedAt, $0.0.id) > ($1.0.updatedAt, $1.0.id) }

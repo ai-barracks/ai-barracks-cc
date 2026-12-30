@@ -131,6 +131,8 @@ enum PaletteCommands {
                   symbol: "checklist", section: "aib") { workspace.isSyncSheetPresented = true },
             .init(id: "sync-all", title: "모든 배럭 Sync", detail: "Sync All · dry-run 후 Enter로 적용",
                   symbol: "arrow.triangle.2.circlepath.circle", section: "aib") { workspace.syncAll(paths: []) },
+            .init(id: "usage", title: "토큰 사용량", detail: "배럭별 요청·입력·캐시·출력 (aib usage --all)", symbol: UsageSheet.symbol,
+                  section: "aib") { workspace.isUsageSheetPresented = true },
             .init(id: "aib-lint", title: "aib wiki lint", detail: "위키 검증", symbol: "checkmark.seal", section: "aib",
                   run: pane("wiki lint", "aib wiki lint")),
             .init(id: "aib-barracks", title: "배럭 목록", detail: "aib barracks list", symbol: "list.bullet", section: "aib",

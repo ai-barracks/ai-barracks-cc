@@ -45,6 +45,10 @@ struct TerminalPaneView: View {
                     .truncationMode(.middle)
             }
             Spacer(minLength: 8)
+            if let size = state.surfaceSize, size.columns >= AppConstants.Context.headerMinColumns,
+               let workspace, let context = workspace.context(of: pane, session: workspace.liveSession(of: pane)) {
+                ContextLabel(context: context).fixedSize().foregroundStyle(.secondary)
+            }
             // A narrow slot drops the size before it squeezes the title.
             if let size = state.surfaceSize, size.columns >= AppConstants.Terminal.headerSizeMinColumns {
                 Text("\(size.columns)×\(size.rows)")

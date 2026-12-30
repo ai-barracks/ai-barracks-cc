@@ -34,6 +34,7 @@ struct MainView: View {
             BarrackSyncSheet(workspace: workspace,
                              model: BarrackSyncModel(barracks: workspace.barracks, cliVersion: workspace.health?.cliVersion ?? ""))
         }
+        .sheet(isPresented: $workspace.isUsageSheetPresented) { UsageSheet() }
         .alert("편집 중입니다", isPresented: Binding(get: { workspace.isConfirmingNavigation },
                                                 set: { if !$0 { workspace.cancelNavigation() } })) {
             Button("편집 버리고 이동", role: .destructive) { workspace.confirmNavigation() }
@@ -131,6 +132,7 @@ struct CenterView: View {
                     TerminalGridView(workspace: workspace)
                 }
             }
+            .readsContexts(of: workspace)
         } else if workspace.destination == .barrack {
             BarrackView(workspace: workspace, changes: artifacts.fileEvents)
         } else if let barrack = workspace.selectedBarrack, workspace.destination == .history {

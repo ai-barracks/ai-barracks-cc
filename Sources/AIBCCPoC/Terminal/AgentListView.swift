@@ -33,6 +33,7 @@ struct AgentListView: View {
                         let index = workspace.panes.firstIndex { $0.id == pane.id } ?? Int.max
                         AgentRow(pane: pane, state: pane.state, session: session,
                                  work: session.flatMap { work[$0.id] },
+                                 context: workspace.context(of: pane, session: session),
                                  slot: index < workspace.layout.paneCount ? index + 1 : nil,
                                  wrappingUp: workspace.wrapUps[pane.id] != nil,
                                  close: { pane.hasExited ? workspace.closePane(id: pane.id) : (workspace.closeRequest = pane) })
@@ -98,6 +99,7 @@ private struct AgentRow: View {
     @ObservedObject var state: TerminalViewState
     let session: LiveSession?
     let work: AgentWork?
+    let context: AgentContext?
     /// 1-based slot, nil when held off screen.
     let slot: Int?
     /// "정리하고 닫기" sent: closes when the agent's turn finishes.
@@ -116,7 +118,11 @@ private struct AgentRow: View {
                         .font(Tokens.Font.meta)
                         .foregroundStyle(slot == nil ? Tokens.orange : Tokens.textTertiary)
                 }
-                Text(status).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
+                HStack(spacing: 0) {
+                    Text(status).lineLimit(1)
+                    if let context { ContextLabel(context: context, prefix: " · ") }
+                }
+                .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
                 // What the program titles its screen: the agent's own
                 // one-line summary of what it is on, as it changes.
                 if let screen = screenTitle {

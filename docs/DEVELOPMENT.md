@@ -37,6 +37,13 @@ open -W dist/AIBCC-PoC.app --args --selftest
 cat ~/Library/Application\ Support/AIBCCPoC/selftest/*/summary.txt
 ```
 
+창 없이 unit 검사만(앞으로 나오지 않아 작업 중에도 돌릴 수 있음. 실패가 있으면 종료 코드 1):
+
+```bash
+dist/AIBCC-PoC.app/Contents/MacOS/AIBCCPoC --selftest-probe=unit       # 한 줄에 하나, unit:CX는 CX로 시작하는 것만 출력
+dist/AIBCC-PoC.app/Contents/MacOS/AIBCCPoC --selftest-probe=context:<배럭 폴더 또는 대화 기록>   # 문맥 크기와 읽은 바이트·시간
+```
+
 PTY 데몬 백엔드(세션이 앱 종료 후에도 유지되는 opt-in 경로, 알려진 이슈 #4):
 
 ```bash

@@ -191,6 +191,9 @@ enum CriteriaCatalog {
         .init(id: "PA-01", title: "병렬 에이전트(aib 1.16 start --parallel): 토글·옛 aib에는 보내지 않음 · 이어하기도 새 에이전트와 같은 옵션·모델", blocking: false, requires: ["PA-01a", "PA-01b", "PA-01c", "PA-01d"]),
         .init(id: "WH-01", title: "세션 찾아가기(2.13): 열린 곳(tmux·앱·칸)과 여는 버튼 · 한 창의 옛 세션 구분 · WatchTower에서 오는 링크", blocking: false,
               requires: ["WH-01a", "WH-01b", "WH-01c", "WH-01d", "WH-01e"]),
+        .init(id: "CX-01", title: "에이전트의 문맥 크기 · 쉰 시간: 대화 기록의 끝만, 본 대화의 마지막 요청, 모르면 비움", blocking: false,
+              requires: ["CX-01a", "CX-01b", "CX-01c", "CX-01d", "CX-01e", "CX-01f", "CX-01g", "CX-01h"]),
+        .init(id: "TU-01", title: "토큰 사용량(aib 1.19 usage): 배럭별 비교, 옛 aib·실패·시간 초과", blocking: false, requires: ["TU-01a", "TU-01b", "TU-01c"]),
     ]
 
     /// Reproduction suites for observations that never became bugs (run
