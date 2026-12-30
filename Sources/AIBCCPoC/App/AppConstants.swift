@@ -320,6 +320,37 @@ enum AppConstants {
         static let timeout: TimeInterval = 660
     }
 
+    /// "문맥 182K · 12분 쉼": the end of the client's own transcript.
+    enum Context {
+        static let refresh: Duration = .seconds(2)
+        /// Read from the end in pieces of this size (one is nearly always enough).
+        static let chunkBytes = 256 * 1024
+        /// Nothing found in this much of the end: the size stays unknown. The
+        /// longest single lines seen are 2 MB; pasted images make longer ones.
+        static let limitBytes = 16 * 1024 * 1024
+        /// Of a rollout, to see whether a subagent wrote it.
+        static let metaBytes = 8 * 1024
+        /// A Codex rollout that was not found is looked for again after this.
+        static let retry: TimeInterval = 30
+        /// Slots narrower than this many columns show no context in the header.
+        static let headerMinColumns = 56
+        /// How often the rest is counted anew while nothing else changes.
+        static let clock: TimeInterval = 15
+    }
+
+    /// "토큰 사용량" (aib 1.19 `aib usage --all --json`).
+    enum Usage {
+        static let periods = [7, 14, 30]
+        static let defaultPeriod = 14
+        /// The first run reads every transcript on this Mac (about 15 s here);
+        /// later ones only what changed.
+        static let timeout: TimeInterval = 180
+        static let sheetWidth: CGFloat = 760
+        static let sheetHeight: CGFloat = 600
+        static let numberWidth: CGFloat = 78
+        static let barHeight: CGFloat = 4
+    }
+
     enum Places {
         /// A tmux server that hangs must not keep "찾는 중…" forever.
         static let tmuxTimeout: TimeInterval = 5

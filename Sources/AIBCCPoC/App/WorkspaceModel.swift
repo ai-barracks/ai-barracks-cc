@@ -105,6 +105,8 @@ final class WorkspaceModel {
     var isDeepenSheetPresented = false
     /// v1 System's batch sync (P05).
     var isSyncSheetPresented = false
+    /// "토큰 사용량": every barrack's tokens (aib 1.19 usage).
+    var isUsageSheetPresented = false
     var isAddBarrackPresented = false
     /// New barrack defaults and this Mac's status (aib 1.9.0, first run).
     var isFirstRunPresented = false
@@ -131,6 +133,8 @@ final class WorkspaceModel {
     /// Opens the selected document's form editor (gallery; later ⌘K).
     var pendingStructuredEdit = false
     let maintenance = MaintenanceStore()
+    /// Conversation sizes of the selected barrack's agents (+Contexts).
+    let contexts = ContextStore()
     let notices = NoticeCenter()
     /// What the Files screen has open in each barrack.
     let fileBrowser = FileBrowserModel()

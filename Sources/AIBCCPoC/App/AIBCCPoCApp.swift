@@ -85,6 +85,8 @@ struct AIBCCPoCApp: App {
                 Divider()
                 ShortcutMenuItem(action: .nextBarrack, workspace: workspace)
                 ShortcutMenuItem(action: .previousBarrack, workspace: workspace)
+                Divider()
+                Button("토큰 사용량…") { workspace.isUsageSheetPresented = true }
             }
         }
         // v1 tray parity: the app stays here when its window closes, so

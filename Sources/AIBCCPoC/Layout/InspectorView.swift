@@ -43,14 +43,18 @@ struct BarrackInfoPanel: View {
                             LivenessBeacon(state: session.state)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(session.id).font(Tokens.Font.meta).lineLimit(1).truncationMode(.middle)
-                                Text("\(session.state.label) · pid \(session.pid)")
-                                    .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+                                HStack(spacing: 0) {
+                                    Text("\(session.state.label) · pid \(session.pid)").lineLimit(1)
+                                    if let context = workspace.context(of: session, in: barrack) { ContextLabel(context: context, prefix: " · ") }
+                                }
+                                .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
                             }
                         }
                     }
                 }
             }
             .font(Tokens.Font.body)
+            .readsContexts(of: workspace)
             .task(id: "\(barrack.id)-\(changes)") { overview = await Task.detached { BarrackOverview.load(barrack.url) }.value }
         } else {
             ContentUnavailableView("배럭을 선택하세요", systemImage: "sidebar.left")
