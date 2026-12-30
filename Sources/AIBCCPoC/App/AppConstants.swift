@@ -329,6 +329,8 @@ enum AppConstants {
         static let timeout: TimeInterval = 20
         static let sheetWidth: CGFloat = 640
         static let sheetHeight: CGFloat = 620
+        /// Lines of one entry of the summary; the rest is in its tooltip.
+        static let summaryLines = 2
         /// `sessions/.handoff/log.jsonl` (aib's folder): the sheet's choice (E1).
         static let sessionsFolder = "sessions"
         static let logFolder = ".handoff"

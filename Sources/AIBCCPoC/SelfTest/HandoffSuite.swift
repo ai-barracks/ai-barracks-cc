@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import SwiftUI
 
 /// History › Continue through `aib handoff` (aib 1.7.0): reading aib's JSON
 /// out of merged login-shell output, telling an old aib from a failure,
@@ -10,7 +11,7 @@ struct HandoffSuite {
     """#
 
     func run() -> [TestResult] {
-        [parsing(), classification(), commands(), addPaths(), continueLog()]
+        [parsing(), classification(), commands(), addPaths(), continueLog(), wholeCheck()]
     }
 
     private func check(_ id: String, _ title: String, _ failures: [String], _ start: ContinuousClock.Instant) -> TestResult {
@@ -102,6 +103,41 @@ struct HandoffSuite {
         let dated = HandoffPreview.Item(id: "a:2", path: "a", line: 2, date: "2026-11-30", kind: "wiki", text: "[2026-11-30] x", score: 1, matched: [], renderBytes: 1)
         if HandoffSheet.dated(item) != "[2026-11-13] native" || HandoffSheet.dated(dated) != "[2026-11-30] x" { failures.append("date tag") }
         return check("HO-04", "직접 추가 = 배럭 안 일반 파일만(절대·..·없음·링크·폴더·링크 폴더로 밖 거부), 날짜 표시", failures, start)
+    }
+
+    /// The Check's result, and what aib adds when the code changed since, are
+    /// the last words of the line: measured as laid out in the sheet.
+    private func wholeCheck() -> TestResult {
+        let start = ContinuousClock.now
+        var failures: [String] = []
+        func summary(check: String? = nil, log: [String] = []) -> HandoffPreview.Summary {
+            HandoffPreview.Summary(task: "", log: log, decisions: [], blockers: [], retries: [], done: nil, check: check, corrections: nil)
+        }
+        func height(_ summary: HandoffPreview.Summary) -> CGFloat {
+            let width = AppConstants.Handoff.sheetWidth - 2 * Tokens.Spacing.l
+            return NSHostingView(rootView: HandoffSummaryView(summary: summary).frame(width: width, alignment: .leading)).fittingSize.height
+        }
+        let every = HandoffPreview.Summary(task: "t", log: ["l"], decisions: ["d"], blockers: ["b"], retries: ["r"], done: "o", check: "c", corrections: ["s"]).rows
+        if every.count != 7 || every.contains(where: { $0.lineLimit != ($0.title == "Check" ? nil : 2) }) {
+            failures.append("limits \(every.map { "\($0.title) \($0.lineLimit.map(String.init) ?? "none")" })")
+        }
+        func lines(_ count: Int) -> String { Array(repeating: "줄", count: count).joined(separator: "\n") }
+        let one = height(summary(check: lines(1))), step = height(summary(check: lines(2))) - one
+        let whole = height(summary(check: lines(12)))
+        if step <= 0 || abs(whole - one - 11 * step) >= step / 2 { failures.append("12 lines of Check: \(whole), one \(one), step \(step)") }
+        let two = height(summary(log: [lines(2)])), cut = height(summary(log: [lines(12)]))
+        if cut != two || two <= height(summary(log: [lines(1)])) { failures.append("another row is two lines: \(cut), \(two)") }
+        // A long one, wrapped: as tall as the same text without any limit, and none of it is lost on the way.
+        func alone(_ text: String) -> CGFloat {
+            let width = AppConstants.Handoff.sheetWidth - 2 * Tokens.Spacing.l
+            return NSHostingView(rootView: Text("· \(text)").font(Tokens.Font.meta).frame(width: width, alignment: .leading)).fittingSize.height
+        }
+        let command = String(repeating: "aib skills doctor && aib wiki lint | awk '{print}' ", count: 60)
+        let text = "`\(command)` — aib check run, exit 0, 4초 → 통과 (aib check run: 확인한 뒤 코드가 바뀜)"
+        let wrapped = height(summary(check: text)) - one, free = alone(text) - alone(lines(1))
+        if free < 20 * step || abs(wrapped - free) >= step / 2 { failures.append("a long Check: \(wrapped) more than one line, \(free) without a limit") }
+        if summary(check: text).rows.map(\.items) != [[text]] { failures.append("a long Check is changed before it is shown") }
+        return check("HO-06", "인계 시트의 Check = 끝까지(결과와 aib가 붙이는 말이 줄 끝에 있음), 다른 줄은 두 줄까지", failures, start)
     }
 
     /// Experiment E1: the sheet's choice as one JSON line, appended only into a

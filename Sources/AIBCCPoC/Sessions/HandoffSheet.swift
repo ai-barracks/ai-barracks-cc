@@ -75,7 +75,7 @@ struct HandoffSheet: View {
         case let .ready(preview):
             ScrollView {
                 VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
-                    summary(preview.summary)
+                    HandoffSummaryView(summary: preview.summary)
                     queryRow
                     evidence(preview)
                     addRow
@@ -94,18 +94,6 @@ struct HandoffSheet: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func summary(_ s: HandoffPreview.Summary) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
-            Text("이전 세션 요약").font(Tokens.Font.bodyMedium)
-            if !s.task.isEmpty { Text("Task: \(s.task)").font(Tokens.Font.body).textSelection(.enabled) }
-            ForEach(s.rows) { row in
-                Text(row.title).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
-                ForEach(Array(row.items.enumerated()), id: \.offset) { Text("· \($0.element)").font(Tokens.Font.meta).lineLimit(2).help($0.element) }
-            }
-            Text("이전 세션에서 받은 승인은 이번 세션의 승인이 아닙니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
-        }
     }
 
     private var queryRow: some View {
@@ -255,5 +243,22 @@ struct HandoffSheet: View {
     /// A checkbox that is off because it cannot apply counts as off.
     private var shownOptions: LaunchOptions {
         options.allowed(approval: ApprovalCache.shared.approval(barrackPath: barrack), aib: AibUpdate.shared.installed)
+    }
+}
+
+/// The previous session in the sheet.
+struct HandoffSummaryView: View {
+    let summary: HandoffPreview.Summary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Tokens.Spacing.xs) {
+            Text("이전 세션 요약").font(Tokens.Font.bodyMedium)
+            if !summary.task.isEmpty { Text("Task: \(summary.task)").font(Tokens.Font.body).textSelection(.enabled) }
+            ForEach(summary.rows) { row in
+                Text(row.title).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+                ForEach(Array(row.items.enumerated()), id: \.offset) { Text("· \($0.element)").font(Tokens.Font.meta).lineLimit(row.lineLimit).help($0.element) }
+            }
+            Text("이전 세션에서 받은 승인은 이번 세션의 승인이 아닙니다.").font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+        }
     }
 }
