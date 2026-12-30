@@ -86,7 +86,7 @@ enum AppConstants {
         static let sessionStoreSuffix = ".sessions.json"
         static let logSuffix = ".log"
         static let startTimeout: TimeInterval = 3
-        /// A daemon told to quit goes on serving for 4 seconds (`shutdownGrace`).
+        /// A daemon from before 2.14.2, told to quit, goes on serving for 4 seconds.
         static let quitTimeout: TimeInterval = 8
         /// A daemon from before HELLO never answers it.
         static let helloTimeout: Double = 1

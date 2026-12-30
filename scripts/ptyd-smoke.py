@@ -40,6 +40,8 @@ Checks, each printed as PASS/FAIL:
               pruning so a KILL still reaches it (r7)
   single      a second daemon on the same socket exits without stealing it
   shutdown    SHUTDOWN stops the daemon and its children
+  restart     a daemon started right after SHUTDOWN serves at once, and its
+              session and socket outlive the old daemon's last seconds (2.14.2)
 Exit status 0 only if every check passed.
 """
 
@@ -499,6 +501,39 @@ def scenario_leftovers(path):
     client.close()
 
 
+def scenario_restart_begin(binary, path, log):
+    """What an app does right after "end all sessions": connect, or start a
+    daemon if nobody answers, then open a terminal."""
+    time.sleep(0.5)
+    started = None
+    try:
+        client = Client(path)
+    except OSError:
+        started = start_daemon(binary, path, log)
+        if not wait_socket(path):
+            return started, None, None, 0
+        client = Client(path)
+    session = uuid.uuid4()
+    create(client, session, "sleep 60")
+    client.wait_for(lambda c: c.first(CREATED, session) is not None)
+    return started, client, session, json.loads(client.first(CREATED, session) or b"{}").get("pid", 0)
+
+
+def scenario_restart_end(daemon, client, session, pid, path):
+    """The old daemon is gone; the terminal opened meanwhile is not."""
+    if client is not None:
+        client.pump()
+    kept = client is not None and pid > 0 and alive(pid) and client.first(EXITED, session) is None
+    served = os.path.exists(path) and wait_socket(path)
+    if daemon is not None:
+        subprocess.run([daemon.args[0], "--socket", path, "--shutdown"], check=False)
+        try:
+            daemon.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            daemon.kill()
+    check("restart", kept and served and not os.path.exists(path), f"kept={kept} served={served}")
+
+
 def scenario_kill(client, shell, pid):
     client.send(KILL, shell)
     exited = client.wait_for(lambda c: c.first(EXITED, shell) is not None)
@@ -549,6 +584,7 @@ def main():
             check("single", second.returncode == 0 and still_served, f"second_exit={second.returncode}")
 
             survivor.send(SHUTDOWN, uuid.UUID(int=0))
+            next_daemon, next_client, next_id, next_pid = scenario_restart_begin(binary, path, log)
             try:
                 daemon.wait(timeout=10)
             except subprocess.TimeoutExpired:
@@ -557,7 +593,8 @@ def main():
             orphan_alive = orphan_pid > 0 and alive(orphan_pid)
             if orphan_alive:
                 os.kill(orphan_pid, 9)
-            check("shutdown", daemon.returncode == 0 and not alive(lingering_pid) and not os.path.exists(path)
+            scenario_restart_end(next_daemon, next_client, next_id, next_pid, path)
+            check("shutdown", daemon.returncode == 0 and not alive(lingering_pid)
                   and orphan_pid > 0 and not orphan_alive, f"exit={daemon.returncode} orphan_alive={orphan_alive}")
         finally:
             # A crashed scenario must not leave a daemon behind.
