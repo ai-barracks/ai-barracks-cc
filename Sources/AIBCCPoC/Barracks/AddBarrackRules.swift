@@ -14,6 +14,18 @@ struct AddBarrackRules {
     var canRegister: Bool { !running && check != .looking }
     var canCreate: Bool { canRegister && hasDefaults }
 
+    /// The last aib whose `aib init` may also add hooks to the global
+    /// settings of CLIs other than Claude Code and Codex CLI; from the next
+    /// release it sets only those two (Codex's can be opted out of).
+    static let lastInitWithOtherHooks = "1.21.0"
+
+    /// `aib init` needs the person's explicit go-ahead: an aib up to 1.21.0,
+    /// or one whose version was not read (unsure = ask).
+    static func initNeedsHookConsent(aib: ReleaseVersion?) -> Bool {
+        guard let aib, let last = ReleaseVersion(lastInitWithOtherHooks) else { return true }
+        return aib <= last
+    }
+
     /// The folder as typed, made absolute once for the look, the preview and
     /// aib: aib runs in the home folder, the app somewhere else.
     static func folder(_ typed: String, home: String = NSHomeDirectory()) -> String {

@@ -1,8 +1,9 @@
 import Foundation
 
 /// Barrack add/remove through the real aib (v1 create/remove/refresh) with
-/// its registry and the CLI settings `aib init` edits (Claude/Gemini hooks)
-/// redirected to temp files; the user's copies must be byte-identical after.
+/// its registry and the CLI settings `aib init` edits (Claude hooks; an aib up
+/// to 1.21.0 also Gemini's, so that override and check stay) redirected to
+/// temp files; the user's copies must be byte-identical after.
 @MainActor
 struct BarrackAdminSuite {
     func run() async -> TestResult {
@@ -15,7 +16,7 @@ struct BarrackAdminSuite {
         let registry = scratch.appendingPathComponent("barracks.json")
         try? Data("[]".utf8).write(to: registry)
         // aib never registers temp paths unless forced; the registry is ours.
-        let environment = ["AIB_REGISTRY": registry.path, "AIB_REGISTER_FORCE": "1",
+        let environment = ["AIB_REGISTRY": registry.path, "AIB_REGISTER_FORCE": "1", "AIB_CODEX_HOOKS": "0",
                            "AIB_CLAUDE_SETTINGS": scratch.appendingPathComponent("claude-settings.json").path,
                            "AIB_GEMINI_SETTINGS": scratch.appendingPathComponent("gemini-settings.json").path]
         let barrack = scratch.appendingPathComponent("new_barrack")
@@ -49,7 +50,7 @@ struct BarrackAdminSuite {
         try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         let registry = scratch.appendingPathComponent("barracks.json")
         try? Data("[]".utf8).write(to: registry)
-        let environment = ["AIB_REGISTRY": registry.path, "AIB_REGISTER_FORCE": "1",
+        let environment = ["AIB_REGISTRY": registry.path, "AIB_REGISTER_FORCE": "1", "AIB_CODEX_HOOKS": "0",
                            "AIB_CLAUDE_SETTINGS": scratch.appendingPathComponent("claude-settings.json").path,
                            "AIB_GEMINI_SETTINGS": scratch.appendingPathComponent("gemini-settings.json").path]
         let barrack = scratch.appendingPathComponent("options_barrack")

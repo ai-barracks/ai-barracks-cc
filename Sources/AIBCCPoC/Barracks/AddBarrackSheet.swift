@@ -10,6 +10,10 @@ import SwiftUI
 ///   add`, no project file changes), with its purpose and approval and where
 ///   each comes from; syncing it is a separate, previewed step.
 /// - aib older than 1.9.0: the 2.5 sheet (folder only, init + sync).
+/// - Whatever runs `aib init`: init sets Claude Code's and Codex CLI's session
+///   hooks (Codex's can be opted out of). With an aib up to 1.21.0, or one
+///   whose version was not read, the person first agrees that init may also
+///   change the global hooks of CLIs other than those two.
 struct AddBarrackSheet: View {
     let workspace: WorkspaceModel
     @Environment(\.dismiss) private var dismiss
@@ -38,6 +42,12 @@ struct AddBarrackSheet: View {
     @State private var setupWithAgent = false
     /// What the folder can run, looked up before it can be added.
     @State private var check = FolderCheck()
+    /// The aib the login shell runs (its absolute path, which init then
+    /// runs, and its version), read when the sheet opens; nil until then or
+    /// when it cannot be read for sure.
+    @State private var initAib: BarrackAdmin.InitAib?
+    /// The person agreed an older aib's init may change other CLIs' hooks.
+    @State private var hookConsent = false
 
     /// `path`: already filled in (the screen gallery).
     init(workspace: WorkspaceModel, path: String = "") {
@@ -50,6 +60,15 @@ struct AddBarrackSheet: View {
     private var rules: AddBarrackRules { .init(running: running, check: check.state(for: expanded), hasDefaults: defaults != nil) }
     private var isExistingBarrack: Bool { !trimmed.isEmpty && FileManager.default.fileExists(atPath: expanded + "/agent.yaml") }
     private var isLegacyAib: Bool { defaults == .some(nil) }
+    /// `aib init` runs from here: a new folder, or a barrack only an older
+    /// aib can register (init + sync).
+    private var runsInit: Bool { !trimmed.isEmpty && (!isExistingBarrack || addFailure?.isOldAib == true) }
+    private var needsHookConsent: Bool { runsInit && AddBarrackRules.initNeedsHookConsent(aib: initAib?.version) }
+    private var hookConsentMissing: Bool { needsHookConsent && !hookConsent }
+    private var initAibLabel: String {
+        guard let initAib else { return "버전 확인 안 됨" }
+        return "v" + initAib.version.description
+    }
     private var currentOptions: InitOptions {
         var next = options
         next.done = doneText.components(separatedBy: .newlines)
@@ -73,6 +92,7 @@ struct AddBarrackSheet: View {
                     } else {
                         newSection
                     }
+                    if needsHookConsent && result?.ok != true { hookConsentToggle }
                     if let error {
                         Text(error).font(Tokens.Font.meta).foregroundStyle(Tokens.red).textSelection(.enabled)
                     }
@@ -93,6 +113,10 @@ struct AddBarrackSheet: View {
                 options.claudeMemory = read.claudeMemory
             }
         }
+        // Read now, not the app's last check: the aib init will run, its
+        // path and version from one shell (not the first version anywhere
+        // in the login shell's output).
+        .task { initAib = await BarrackAdmin.initAib() }
         .onChange(of: path) { resetResults() }
         // An existing folder typed or chosen: aib's preview once it settles, so
         // the check command candidates and the Git line show without a click
@@ -272,31 +296,44 @@ struct AddBarrackSheet: View {
         }
     }
 
+    // MARK: - aib up to 1.21.0
+
+    /// Init stays locked until this is checked (unsure of the version = ask).
+    private var hookConsentToggle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle("알고 진행합니다: 구버전 aib(" + initAibLabel + ")의 aib init은 Claude Code·Codex CLI 외에 다른 CLI의 전역 hook 설정도 바꿀 수 있습니다",
+                   isOn: $hookConsent)
+                .toggleStyle(.checkbox).font(Tokens.Font.meta).foregroundStyle(Tokens.orange)
+            Text("aib " + AddBarrackRules.lastInitWithOtherHooks + "보다 새 버전이면 Claude Code·Codex CLI 설정만 바꿉니다(aib update).")
+                .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+        }
+    }
+
     // MARK: - Buttons
 
     private var buttons: some View {
         HStack {
-            Text("aib init은 Claude Code·Gemini CLI의 세션 hook 설정(~/.claude/settings.json 등)도 확인해 없으면 추가합니다.")
-                .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(2)
-                .opacity(isExistingBarrack || trimmed.isEmpty ? 0 : 1)
+            Text("aib init은 Claude Code(~/.claude/settings.json)와 Codex CLI(~/.codex/hooks.json, 끌 수 있음)의 세션 hook 설정도 확인해 없으면 추가합니다.")
+                .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary).lineLimit(3)
+                .opacity(runsInit ? 1 : 0)
             Spacer()
             let finished = result?.ok == true || added != nil
             Button(finished ? "닫기" : "취소") { dismiss() }.keyboardShortcut(.cancelAction)
             if !finished && !trimmed.isEmpty {
                 if isExistingBarrack {
                     if addFailure?.isOldAib == true {
-                        Button(running ? "등록 중…" : "aib init + sync 실행", action: createLegacy).disabled(!rules.canRegister)
+                        Button(running ? "등록 중…" : "aib init + sync 실행", action: createLegacy).disabled(!rules.canRegister || hookConsentMissing)
                     } else {
                         Button(running ? "등록 중…" : "목록에 등록", action: register).disabled(!rules.canRegister).keyboardShortcut(.defaultAction)
                     }
                 } else if isLegacyAib {
                     Button(running ? "만드는 중…" : "aib init + sync 실행", action: createLegacy)
-                        .disabled(!rules.canRegister).keyboardShortcut(.defaultAction)
+                        .disabled(!rules.canRegister || hookConsentMissing).keyboardShortcut(.defaultAction)
                 } else {
                     Button(previewing ? "미리보는 중…" : "미리보기") { Task { await loadPreview() } }
                         .disabled(previewing || running || defaults == nil)
                     Button(running ? "만드는 중…" : "배럭 만들기", action: create)
-                        .disabled(!rules.canCreate).keyboardShortcut(.defaultAction)
+                        .disabled(!rules.canCreate || hookConsentMissing).keyboardShortcut(.defaultAction)
                 }
             }
         }
@@ -323,6 +360,7 @@ struct AddBarrackSheet: View {
         syncPreview = nil
         syncGrowth = false
         synced = nil
+        hookConsent = false
     }
 
     private func loadPreview() async {
@@ -341,12 +379,14 @@ struct AddBarrackSheet: View {
     }
 
     private func create() {
+        guard !hookConsentMissing else { return }
         running = true
         let target = expanded
         let chosen = currentOptions
         let withAgent = setupWithAgent && candidates != nil
+        let verified = initAib?.path
         Task {
-            let outcome = await BarrackAdmin.create(at: target, options: chosen)
+            let outcome = await BarrackAdmin.create(at: target, options: chosen, aib: verified)
             result = outcome
             if outcome.ok { workspace.registryChanged(select: target) }
             if outcome.ok, withAgent { await startSetupAgent(target) }
@@ -368,6 +408,7 @@ struct AddBarrackSheet: View {
     }
 
     private func createLegacy() {
+        guard !hookConsentMissing else { return }
         running = true
         let target = expanded
         Task {

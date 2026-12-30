@@ -27,7 +27,8 @@ struct SessionRecord: Identifiable, Sendable, Equatable {
         }
     }
     var canContinue: Bool { state == "completed" || state == "interrupted" }
-    /// "claude" / "codex" / "gemini" for `aib start`.
+    /// "claude" / "codex" for `aib start` ("gemini" for a session recorded
+    /// before its removal: shown, never started).
     var clientKey: String { client.lowercased().split(separator: " ").first.map(String.init) ?? "" }
     /// v1 "empty": not running and never given a task (v1 SessionsTab).
     var isEmpty: Bool {
@@ -208,7 +209,8 @@ enum SessionRecords {
 
     // MARK: - Actions (CC v1.6.1 parity)
 
-    /// Where a session can be continued (any session, Gemini ones too).
+    /// The agents a session is continued in (Claude Code, Codex CLI); any
+    /// session can be, Gemini ones recorded before its removal too.
     static var continueClients: [String] { AgentClient.agents.map(\.rawValue) }
 
     /// Continue without a handoff file: the new agent's first request.

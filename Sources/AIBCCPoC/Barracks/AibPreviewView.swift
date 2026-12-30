@@ -70,7 +70,7 @@ struct AibPreviewView: View {
             }
             Text(preview.promptPreview.policyLine).font(.system(size: 11).monospaced()).foregroundStyle(Tokens.textSecondary)
                 .textSelection(.enabled)
-            DisclosureGroup("공통 프롬프트 · CLAUDE.md / AGENTS.md / GEMINI.md", isExpanded: $showsProtocol) {
+            DisclosureGroup("공통 프롬프트 · CLAUDE.md / AGENTS.md", isExpanded: $showsProtocol) {
                 ScrollView {
                     Text(preview.promptPreview.protocol).font(.system(size: 11).monospaced())
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)

@@ -226,7 +226,7 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
   cd ~/my-project && aib init
   ```
 - 쓰려는 에이전트 CLI(Claude Code · Codex 중 쓰는 것만). 2.2.1부터 앱은 **터미널과 같은 PATH**(`~/.zshrc`까지 반영)로 에이전트와 aib를 실행해, 터미널에서 쓰는 그 claude·codex를 씁니다. 없으면 aib 1.6.2가 에이전트 칸 안에서 설치할지 묻습니다(공식 방법, `aib install <claude|codex>`와 같음)
-- **Gemini는 2.0에서 뺐습니다.** Google이 2026-06-18부터 개인 계정(무료·AI Pro·Ultra)의 Gemini CLI를 [Antigravity CLI로 전환](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)했기 때문입니다. 전에 기록된 Gemini 세션은 History에서 그대로 보고 Claude·Codex로 이어받을 수 있고, 업데이트 전에 띄워 둔 Gemini 터미널도 그대로 복원됩니다.
+- **Gemini는 2.0에서 뺐습니다.** Google이 2026-06-18부터 개인 계정(무료·AI Pro·Ultra)의 Gemini CLI를 [Antigravity CLI로 전환](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)했기 때문입니다. 전에 기록된 Gemini 세션은 History에서 그대로 보고 Claude·Codex로 이어받을 수 있고, 업데이트 전에 띄워 둔 Gemini 터미널도 그대로 복원됩니다. 배럭 추가는 aib init이 설정하는 Claude Code와 Codex CLI(`~/.codex/hooks.json`, 끌 수 있음)의 hook을 안내하며, aib 1.21.0 이하이거나 버전을 읽지 못하면 aib init이 이 둘 외에 다른 CLI의 전역 hook도 바꿀 수 있다는 데 동의해야 진행됩니다.
 
 **설치**
 
