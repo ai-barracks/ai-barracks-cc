@@ -1,6 +1,6 @@
 # Changelog
 
-## [2.17.0] - 2026-12-30
+## [2.17.0] - 2026-12-31
 
 Gemini 지원을 앱 전체에서 걷어냈습니다. 배럭 추가 화면은 이제 aib init이 실제로 설정하는 Claude Code와 Codex CLI의 hook만 이야기합니다.
 
