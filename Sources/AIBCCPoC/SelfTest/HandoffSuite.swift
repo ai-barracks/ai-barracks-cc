@@ -127,9 +127,16 @@ struct HandoffSuite {
         if step <= 0 || abs(whole - one - 11 * step) >= step / 2 { failures.append("12 lines of Check: \(whole), one \(one), step \(step)") }
         let two = height(summary(log: [lines(2)])), cut = height(summary(log: [lines(12)]))
         if cut != two || two <= height(summary(log: [lines(1)])) { failures.append("another row is two lines: \(cut), \(two)") }
-        let command = String(repeating: "aib skills doctor && aib wiki lint | awk '{print}' ", count: 12)
+        // A long one, wrapped: as tall as the same text without any limit, and none of it is lost on the way.
+        func alone(_ text: String) -> CGFloat {
+            let width = AppConstants.Handoff.sheetWidth - 2 * Tokens.Spacing.l
+            return NSHostingView(rootView: Text("· \(text)").font(Tokens.Font.meta).frame(width: width, alignment: .leading)).fittingSize.height
+        }
+        let command = String(repeating: "aib skills doctor && aib wiki lint | awk '{print}' ", count: 60)
         let text = "`\(command)` — aib check run, exit 0, 4초 → 통과 (aib check run: 확인한 뒤 코드가 바뀜)"
-        if height(summary(check: text)) < one + 2 * step - step / 2 { failures.append("a long Check does not wrap past two lines") }
+        let wrapped = height(summary(check: text)) - one, free = alone(text) - alone(lines(1))
+        if free < 20 * step || abs(wrapped - free) >= step / 2 { failures.append("a long Check: \(wrapped) more than one line, \(free) without a limit") }
+        if summary(check: text).rows.map(\.items) != [[text]] { failures.append("a long Check is changed before it is shown") }
         return check("HO-06", "인계 시트의 Check = 끝까지(결과와 aib가 붙이는 말이 줄 끝에 있음), 다른 줄은 두 줄까지", failures, start)
     }
 
