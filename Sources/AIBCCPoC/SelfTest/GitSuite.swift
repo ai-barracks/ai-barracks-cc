@@ -11,7 +11,7 @@ struct GitSuite {
     ]
 
     func run() async -> [TestResult] {
-        [parsing(), await monorepo(), loadingPhase(), await initialize()] + (await GitTrustTests.run()) + (await GitScreenTests.run())
+        [parsing(), await monorepo(), loadingPhase(), await initialize()] + (await GitTrustTests.run()) + (await GitScreenTests.run()) + (await GitAutoTests.run())
     }
 
     /// GT-03a (issue #1 "Git 초기화가 안된 Barrack"): the Git screen makes a

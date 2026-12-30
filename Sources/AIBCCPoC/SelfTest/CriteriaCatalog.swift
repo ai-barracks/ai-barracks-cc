@@ -164,6 +164,8 @@ enum CriteriaCatalog {
               requires: ["GT-04a", "GT-04b", "GT-04c"]),
         .init(id: "GT-05", title: "Git 화면: 늦게 온 옛 조회가 덮지 않음, 상태를 읽지 못하면 '변경 없음'이라 하지 않음", blocking: false,
               requires: ["GT-05a", "GT-05b", "GT-05c", "GT-05d"]),
+        .init(id: "GT-06", title: "Git 화면의 자동 커밋·push: aib의 답 그대로, 올리기 전에 묻고, 예약이 없으면 실행된다고 하지 않음", blocking: false,
+              requires: ["GT-06a", "GT-06b", "GT-06c", "GT-06d", "GT-06e", "GT-06f"]),
         .init(id: "SK-02", title: "Skills CRUD = v1(폼·이름 변경·삭제·경로 안전)", blocking: false, requires: ["SK-02a", "SK-02b", "SK-02c", "SK-02d"]),
         .init(id: "DC-01", title: "구조화 편집기 문서 모델 = v1 테스트 케이스", blocking: false,
               requires: ["DP-01a", "DP-01b", "RU-01a", "RU-01b", "SD-01a", "SD-01b", "GR-01a", "GR-01b", "YM-01a", "YM-01b", "SM-01a", "UX-01a", "CR-05a"]),
