@@ -16,6 +16,7 @@ struct UsageTotals: Equatable, Sendable {
 /// is decoded; fields a later aib adds are left alone.
 struct UsageReport: Decodable, Equatable, Sendable {
     static let outside = "배럭 밖 폴더"
+    private static let callKinds: Set<String> = ["verify", "council"]
 
     struct Period: Decodable, Equatable, Sendable {
         let days: Int
@@ -33,7 +34,9 @@ struct UsageReport: Decodable, Equatable, Sendable {
         }
 
         var totals: UsageTotals {
-            UsageTotals(requests: requests, input: input, write: write5m + write1h + writeUnknown, read: read, output: output)
+            // Never so large that adding up many overflows.
+            let n = { (value: Int) in min(max(value, 0), 1 << 50) }
+            return UsageTotals(requests: n(requests), input: n(input), write: n(write5m) + n(write1h) + n(writeUnknown), read: n(read), output: n(output))
         }
     }
 
@@ -59,7 +62,9 @@ struct UsageReport: Decodable, Equatable, Sendable {
         let main: UsageTotals
         /// nil: no subagent ran.
         let sub: UsageTotals?
-        var total: UsageTotals { sub.map { main + $0 } ?? main }
+        /// `aib verify` and `aib council` (aib 1.21), which are no conversation. nil: none ran.
+        var calls: UsageTotals?
+        var total: UsageTotals { [sub, calls].compactMap { $0 }.reduce(main, +) }
     }
 
     let asOf: String
@@ -73,9 +78,10 @@ struct UsageReport: Decodable, Equatable, Sendable {
     var groups: [Group] {
         let sum = { (rows: [Row]) in rows.map(\.totals).reduce(UsageTotals(), +) }
         return Dictionary(grouping: barracks) { $0.path ?? "" }.map { path, rows in
-            let sub = rows.filter { $0.who == "sub" }
+            let sub = rows.filter { $0.who == "sub" }, calls = rows.filter { Self.callKinds.contains($0.who) }
             return Group(id: path, name: path.isEmpty ? Self.outside : rows.first?.name ?? (path as NSString).lastPathComponent,
-                         main: sum(rows.filter { $0.who != "sub" }), sub: sub.isEmpty ? nil : sum(sub))
+                         main: sum(rows.filter { $0.who != "sub" && !Self.callKinds.contains($0.who) }),
+                         sub: sub.isEmpty ? nil : sum(sub), calls: calls.isEmpty ? nil : sum(calls))
         }
         .sorted { a, b in a.id.isEmpty != b.id.isEmpty ? b.id.isEmpty : (b.total.tokens, a.id) < (a.total.tokens, b.id) }
     }
@@ -108,7 +114,7 @@ extension UsageReport.Notice {
 
 extension UsageReport {
     static func percent(_ share: Double) -> String {
-        let value = (share * 1000).rounded() / 10
+        let value = (min(max(share, 0), 1) * 1000).rounded() / 10
         return (value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)) + "%"
     }
 }

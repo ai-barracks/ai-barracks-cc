@@ -13,7 +13,7 @@ enum UsageReportTests {
 
     nonisolated static let json = #"{"schema":1,"as_of":"2026-12-30T17:08","period":{"days":14,"since":"2026-12-17","until":"2026-12-30","tz":"x"},"barrack":null,"rows":[],"by_day":[],"later":true,"barracks":["#
         + [row(nil, "claude", "main", 5, read: 9_000_000), row("alpha", "claude", "main", 20, read: 1_000), row("alpha", "claude", "sub", 4, read: 500),
-           row("alpha", "codex", "main", 6, read: 100), row("beta", "codex", "main", 2, read: 5_000)].joined(separator: ",")
+           row("alpha", "codex", "main", 6, read: 100), row("beta", "claude", "verify", 1, read: 30), row("beta", "codex", "council", 2, read: 40), row("beta", "codex", "main", 2, read: 5_000)].joined(separator: ",")
         + #"],"cache":[{"client":"claude","model":"claude-opus-5-6","samples":4303,"reread":0.998,"ttl":"1h","state":"ok"},{"client":"codex","model":"gpt-x","samples":3,"reread":null,"ttl":null,"state":"unknown"},{"client":"claude","model":"m","samples":20,"reread":0.02,"ttl":"5m","state":"off","x":1}],"unread":{"claude":0,"codex":2},"undated":0,"#
         + #""notices":[{"id":"cache_off","level":"problem","client":"claude","model":"m","samples":20,"reread":0.02},{"id":"usage_missing","level":"problem","client":"claude","model":"m","requests":40,"no_usage":4},{"id":"unread","level":"info","claude":0,"codex":2},{"id":"from_1_20","level":"info","what":[1]}]}"#
 
@@ -32,11 +32,19 @@ enum UsageReportTests {
             if alpha.sub != UsageTotals(requests: 4, input: 10, write: 6, read: 500, output: 7) { failures.append("sub \(String(describing: alpha.sub))") }
             if alpha.total.requests != 30 || alpha.total.tokens != 1_669 { failures.append("total \(alpha.total)") }
         }
+        if groups.first?.main.requests != 2 || groups.first?.calls != UsageTotals(requests: 3, input: 20, write: 12, read: 70, output: 14)
+            || groups.first?.total.requests != 5 { failures.append("verify and council: \(String(describing: groups.first))") }
+        if groups.first(where: { $0.name == "alpha" })?.calls != nil { failures.append("no verify or council: not absent") }
         if groups.first?.sub != nil { failures.append("no subagents: not absent") }
         if report.period.days != 14 || report.asOf != "2026-12-30T17:08" { failures.append("period") }
         let cache = report.cache.map(\.text)
         if cache != ["정상 · 5분 안에 이어진 요청 4303회에서 앞 대화의 99.8%를 캐시로 읽음 · 캐시 수명 1시간", "판단하기에 기록이 적음",
                      "작동하지 않음 · 5분 안에 이어진 요청 20회에서 앞 대화의 2%를 캐시로 읽음 · 캐시 수명 5분"] { failures.append("cache \(cache)") }
+        // Numbers no real aib writes must not end the app.
+        let odd = json.replacingOccurrences(of: #""read":5000"#, with: #""read":9000000000000000000"#).replacingOccurrences(of: #""reread":0.02"#, with: #""reread":1e17"#)
+        if let report = AibJSON.parse(odd, as: UsageReport.self) {
+            _ = (report.groups.map(\.total.tokens), report.cache.map(\.text), report.notices.map(\.text))
+        }
         let notices = report.notices.map(\.text)
         if notices.count != 4 || !notices[0].contains("m") || !notices[0].contains("2%") || !notices[1].contains("40회 중 4회") || !notices[2].contains("Codex 2개")
             || !notices[3].contains("from_1_20") { failures.append("notices \(notices)") }

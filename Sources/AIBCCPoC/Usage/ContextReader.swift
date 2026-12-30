@@ -124,7 +124,7 @@ actor ContextReader {
 
     private struct Seen { let stamp: FileStamp; let usage: ContextUsage? }
     /// A Codex session's file stays the same one; looking for it walks all of them.
-    private struct Found { let hash: String; let path: String?; let at: Date }
+    private struct Found { let hash: String; let pid: pid_t; let path: String?; let at: Date }
 
     private let finder: TranscriptFinder
     private let scan: Scan
@@ -155,12 +155,12 @@ actor ContextReader {
     private func path(of target: ContextTarget, now: Date) -> String? {
         guard case let .codex(session, barrackPath) = target.source, let session,
               let hash = TranscriptFinder.threadHash(of: session, barrackPath: barrackPath) else { return finder.path(of: target) }
-        if let known = found[target.id], known.hash == hash {
+        if let known = found[target.id], known.hash == hash, known.pid == target.pid {
             if let path = known.path, FileStamp(path) != nil { return path }
             if known.path == nil, now.timeIntervalSince(known.at) < AppConstants.Context.retry { return nil }
         }
         let path = finder.path(of: target)
-        found[target.id] = Found(hash: hash, path: path, at: now)
+        found[target.id] = Found(hash: hash, pid: target.pid, path: path, at: now)
         return path
     }
 }

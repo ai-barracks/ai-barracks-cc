@@ -21,10 +21,15 @@ struct ContextUsage: Equatable, Sendable {
     static func look(at path: String, client: ContextClient, chunk: Int = AppConstants.Context.chunkBytes,
                      limit: Int = AppConstants.Context.limitBytes) -> Look {
         var newest: ContextEvent.Request?
+        var isCompacted = false
         let bytesRead = TranscriptTail.visit(path, chunk: chunk, limit: limit) { line in
             switch ContextEvent.read(line, client: client) {
             case nil: return true
-            case .compacted: return false   // what is before it is no longer the conversation
+            case .compacted:
+                // What is before it is no longer the conversation. But Codex
+                // may repeat the last count from before it on a resume.
+                isCompacted = true
+                return newest?.runningTotal != nil
             case let .request(request):
                 guard let found = newest else {
                     newest = request
@@ -33,8 +38,8 @@ struct ContextUsage: Equatable, Sendable {
                 // Codex writes the last count again when a conversation is
                 // resumed, days later: the first of them is the request.
                 guard request.runningTotal == found.runningTotal, request.tokens == found.tokens else { return false }
-                newest = request
-                return true
+                newest = isCompacted ? nil : request
+                return !isCompacted
             }
         }
         let usage = newest.flatMap { $0.tokens > 0 ? ContextUsage(tokens: $0.tokens, at: $0.at) : nil }

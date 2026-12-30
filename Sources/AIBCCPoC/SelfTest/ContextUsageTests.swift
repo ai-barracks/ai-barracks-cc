@@ -132,6 +132,7 @@ enum ContextUsageTests {
              .init(tokens: 50_000, at: noon)),
             ("after a compaction", [count(240_000, cached: 9, total: 240_009), compacted, count(0, cached: 0, total: 240_009)], nil),
             ("compaction just written", [count(240_000, cached: 9, total: 240_009), compacted], nil),
+            ("resumed after a compaction", [count(240_000, cached: 9, total: 240_009), compacted, count(240_000, cached: 9, total: 240_009)], nil),
             ("next request", [count(240_000, cached: 9, total: 240_009), compacted, count(0, cached: 0, total: 240_009), count(20_000, cached: 5_000, total: 260_009)],
              .init(tokens: 20_000, at: noon)),
         ]

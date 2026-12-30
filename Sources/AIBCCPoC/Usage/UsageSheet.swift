@@ -102,11 +102,12 @@ struct UsageReportView: View {
     private func groupRow(_ group: UsageReport.Group, most: Int) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             line(group.name, Self.cells(group.total)).fontWeight(.medium).help(group.id)
-            UsageBar(main: group.main.tokens, sub: group.sub?.tokens ?? 0, most: most)
-            if let sub = group.sub {
+            UsageBar(main: group.main.tokens, sub: group.sub?.tokens ?? 0, calls: group.calls?.tokens ?? 0, most: most)
+            if group.sub != nil || group.calls != nil {
                 Group {
                     line("본 대화", Self.cells(group.main))
-                    line("서브에이전트", Self.cells(sub))
+                    if let sub = group.sub { line("서브에이전트", Self.cells(sub)) }
+                    if let calls = group.calls { line("교차 확인·council", Self.cells(calls)) }
                 }
                 .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
             }
@@ -143,20 +144,21 @@ struct UsageReportView: View {
 }
 
 /// All tokens of a barrack against the largest one: the main conversation
-/// dark, subagents light.
+/// dark, subagents and aib's own calls light.
 private struct UsageBar: View {
-    let main, sub, most: Int
+    let main, sub, calls, most: Int
 
     var body: some View {
         GeometryReader { proxy in
             let width = { (tokens: Int) in most > 0 ? proxy.size.width * CGFloat(tokens) / CGFloat(most) : 0 }
             HStack(spacing: 0) {
                 Rectangle().fill(Tokens.textSecondary).frame(width: width(main))
-                Rectangle().fill(Tokens.textSecondary.opacity(0.4)).frame(width: width(sub))
+                Rectangle().fill(Tokens.textSecondary.opacity(0.4)).frame(width: width(sub + calls))
             }
         }
         .frame(height: AppConstants.Usage.barHeight)
-        .help("전체 토큰 \(TokenCount.short(main + sub)): 본 대화 \(TokenCount.short(main))" + (sub > 0 ? ", 서브에이전트 \(TokenCount.short(sub))" : ""))
+        .help("전체 토큰 \(TokenCount.short(main + sub + calls)): 본 대화 \(TokenCount.short(main))" + (sub > 0 ? ", 서브에이전트 \(TokenCount.short(sub))" : "")
+            + (calls > 0 ? ", 교차 확인·council \(TokenCount.short(calls))" : ""))
         .accessibilityHidden(true)
     }
 }
