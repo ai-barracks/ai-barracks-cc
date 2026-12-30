@@ -52,6 +52,13 @@ use_toolchain_fix() {
   fi
 }
 
+use_buildable_sdk() {
+  # The Command Line Tools' macOS 27 SDK cannot build SwiftUI (see the script).
+  local sdk
+  sdk="$("$ROOT/scripts/sdk-root.sh")"
+  if [[ -n "$sdk" ]]; then export SDKROOT="$sdk"; fi
+}
+
 build_binary() {
   # Build first as its own command so a compile failure stops the script
   # instead of being masked by a later successful --show-bin-path.
@@ -159,6 +166,7 @@ main() {
   require_disk start
   mkdir -p "$DIST"
   use_toolchain_fix
+  use_buildable_sdk
   build_binary
   local bin_dir
   bin_dir="$(bin_path)"

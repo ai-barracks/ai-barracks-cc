@@ -14,5 +14,7 @@ jobs:
           if [ -n "$x" ]; then sudo xcode-select -s "$x"; fi
           xcodebuild -version
           swift --version
+      - name: SDK choice
+        run: ./scripts/test-sdk-root.sh
       - name: Compile (no signing, no release packaging)
         run: swift build --product AIBCCPoC
