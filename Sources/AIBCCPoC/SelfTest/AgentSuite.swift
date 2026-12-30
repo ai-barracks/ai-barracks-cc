@@ -197,8 +197,9 @@ struct AgentSuite {
     }
 
     /// PN-05a (2026-11-13 report on beta.7: an agent stayed at the size of
-    /// the split it was started in): `aib start codex|gemini` runs the agent
-    /// under macOS `script`, whose inner terminal never hears of a resize.
+    /// the split it was started in): `aib start codex` runs the agent under
+    /// macOS `script` (as Gemini did before its removal), whose inner
+    /// terminal never hears of a resize.
     /// A program under `script` here must see every size the pane takes,
     /// and be signalled (SIGWINCH) as a TUI needs.
     private func nestedTerminalFollowsSize() async -> TestResult {
@@ -238,7 +239,7 @@ struct AgentSuite {
         let signalled = ((try? String(contentsOf: signals, encoding: .utf8)) ?? "").split(separator: "\n").count
         ok = ok && signalled >= 4 && read().hasSuffix(" \(alone)")
         steps.append("SIGWINCH \(signalled)")
-        return .make("PN-05a", "script 안에서 도는 프로그램(aib의 Codex·Gemini 실행 방식)도 칸 크기 변경을 받음",
+        return .make("PN-05a", "script 안에서 도는 프로그램(aib의 Codex 실행 방식)도 칸 크기 변경을 받음",
                      status: ok ? .pass : .fail, cause: .app,
                      evidence: ["steps": steps.joined(separator: " | ")], startedAt: start)
     }

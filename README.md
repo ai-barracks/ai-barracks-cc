@@ -219,14 +219,14 @@ CommandCenter는 배럭 파일을 직접 읽고, 사람이 고쳐도 되는 파�
 **요구 사항**
 
 - Apple Silicon Mac, macOS 14 이상
-- [`aib`](https://github.com/ai-barracks/ai-barracks) CLI 1.6.0 이상(**1.16.1 권장** — 2.15의 자동 커밋·push는 1.20.0부터(낮으면 안내만 나옴), 이어하기 창의 Done·Check는 1.16.1부터, 2.12의 병렬 에이전트는 1.16.0부터, 2.11의 깊게 시작은 1.15.0부터, 2.10의 확인 명령 실행과 "· aib" 칩은 1.14.0부터, 2.9의 템플릿 점검·확인 명령·새 배럭의 확인 명령 후보와 Git 시작은 1.13.0부터, 2.8의 교차 확인·Codex 설정 모델 확인·규칙 적용 조건 경고는 1.12.0부터(1.12.1은 응답 없는 클라이언트에서 `aib doctor`가 멈추지 않음), 2.7의 학습 모드와 기본 스킬 갱신 상태는 1.11.0부터, 2.6의 배럭 만들기 옵션·등록·Sync 차이·규칙 후보·관련 기록 찾기 스위치는 1.10.0부터(1.9.0은 따로 출시되지 않음, 낮으면 예전 방식), 세션 Done·Check와 RULES 상한은 1.8.0부터, History › Continue 인계 시트는 1.7.0부터, 앱이 터미널과 같은 claude·codex를 찾고 없으면 설치를 묻는 것, Codex hook 전역 설치, `aib update`)과 등록된 배럭 하나 이상. 새 맥에서는 `aib doctor`로 aib가 실행할 claude·codex와 hook 상태를 먼저 확인하세요. 새 aib가 나오면 사이드바의 aib 버전 아래에 업데이트 버튼이 나옵니다
+- [`aib`](https://github.com/ai-barracks/ai-barracks) CLI 1.6.0 이상(**1.22.0 권장** — 2.15의 자동 커밋·push는 1.20.0부터(낮으면 안내만 나옴), 이어하기 창의 Done·Check는 1.16.1부터, 2.12의 병렬 에이전트는 1.16.0부터, 2.11의 깊게 시작은 1.15.0부터, 2.10의 확인 명령 실행과 "· aib" 칩은 1.14.0부터, 2.9의 템플릿 점검·확인 명령·새 배럭의 확인 명령 후보와 Git 시작은 1.13.0부터, 2.8의 교차 확인·Codex 설정 모델 확인·규칙 적용 조건 경고는 1.12.0부터(1.12.1은 응답 없는 클라이언트에서 `aib doctor`가 멈추지 않음), 2.7의 학습 모드와 기본 스킬 갱신 상태는 1.11.0부터, 2.6의 배럭 만들기 옵션·등록·Sync 차이·규칙 후보·관련 기록 찾기 스위치는 1.10.0부터(1.9.0은 따로 출시되지 않음, 낮으면 예전 방식), 세션 Done·Check와 RULES 상한은 1.8.0부터, History › Continue 인계 시트는 1.7.0부터, 앱이 터미널과 같은 claude·codex를 찾고 없으면 설치를 묻는 것, Codex hook 전역 설치, `aib update`)과 등록된 배럭 하나 이상. 새 맥에서는 `aib doctor`로 aib가 실행할 claude·codex와 hook 상태를 먼저 확인하세요. 새 aib가 나오면 사이드바의 aib 버전 아래에 업데이트 버튼이 나옵니다
   ```bash
   brew tap ai-barracks/ai-barracks
   brew install ai-barracks/ai-barracks/ai-barracks
   cd ~/my-project && aib init
   ```
 - 쓰려는 에이전트 CLI(Claude Code · Codex 중 쓰는 것만). 2.2.1부터 앱은 **터미널과 같은 PATH**(`~/.zshrc`까지 반영)로 에이전트와 aib를 실행해, 터미널에서 쓰는 그 claude·codex를 씁니다. 없으면 aib 1.6.2가 에이전트 칸 안에서 설치할지 묻습니다(공식 방법, `aib install <claude|codex>`와 같음)
-- **Gemini는 2.0에서 뺐습니다.** Google이 2026-06-18부터 개인 계정(무료·AI Pro·Ultra)의 Gemini CLI를 [Antigravity CLI로 전환](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)했기 때문입니다. 전에 기록된 Gemini 세션은 History에서 그대로 보고 Claude·Codex로 이어받을 수 있고, 업데이트 전에 띄워 둔 Gemini 터미널도 그대로 복원됩니다.
+- **Gemini는 2.0에서 뺐습니다.** Google이 2026-06-18부터 개인 계정(무료·AI Pro·Ultra)의 Gemini CLI를 [Antigravity CLI로 전환](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)했기 때문입니다. 전에 기록된 Gemini 세션은 History에서 그대로 보고 Claude·Codex로 이어받을 수 있고, 업데이트 전에 띄워 둔 Gemini 터미널도 그대로 복원됩니다. 배럭 추가는 aib init이 설정하는 Claude Code와 Codex CLI(`~/.codex/hooks.json`, 끌 수 있음)의 hook을 안내하며, aib 1.21.0 이하이거나 버전을 읽지 못하면 aib init이 이 둘 외에 다른 CLI의 전역 hook도 바꿀 수 있다는 데 동의해야 진행됩니다.
 
 **설치**
 
