@@ -34,8 +34,8 @@ enum DaemonCommand {
         try? FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
-        // Held for the daemon's lifetime: a second daemon exits quietly.
-        guard UnixSocket.acquireLock(path: socketPath + ".lock") != nil else {
+        // Held while the daemon serves: a second daemon exits quietly.
+        guard let lock = UnixSocket.acquireLock(path: socketPath + ".lock") else {
             DaemonLog.write("another daemon owns \(socketPath)")
             exit(0)
         }
@@ -44,7 +44,7 @@ enum DaemonCommand {
             DaemonLog.write("cannot listen at \(socketPath): errno \(errno)")
             exit(1)
         }
-        let daemon = Daemon(socketPath: socketPath)
+        let daemon = Daemon(socketPath: socketPath, lock: lock)
         daemon.start(listeningFD: listener)
         dispatchMain()
     }

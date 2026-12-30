@@ -30,6 +30,9 @@ final class Daemon: @unchecked Sendable {
     /// How often live sessions are checked for a child that exited unseen.
     private static let reapInterval: DispatchTimeInterval = .seconds(1)
     private var idleSince = Date()
+    /// Says that this daemon owns the socket path; released with it.
+    private let lock: Int32
+    private var isServing = true
 
     private final class Client {
         let connection: FramedConnection
@@ -37,14 +40,16 @@ final class Daemon: @unchecked Sendable {
         init(connection: FramedConnection) { self.connection = connection }
     }
 
-    init(socketPath: String) {
+    init(socketPath: String, lock: Int32) {
         self.socketPath = socketPath
+        self.lock = lock
     }
 
     /// Starts serving on an already bound, listening socket.
     func start(listeningFD fd: Int32) {
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in self?.acceptPending(listener: fd) }
+        source.setCancelHandler { close(fd) }
         source.resume()
         listener = source
 
@@ -122,6 +127,7 @@ final class Daemon: @unchecked Sendable {
     // MARK: - Sessions
 
     private func create(_ frame: Frame, for client: Client) {
+        guard isServing else { return fail(frame.session, "daemon is stopping", to: client) }
         guard sessions[frame.session] == nil else { return fail(frame.session, "session exists", to: client) }
         guard let request = PtyProtocol.decode(CreateRequest.self, from: frame.payload),
               let session = PtySession.spawn(id: frame.session, request: request, queue: queue)
@@ -232,17 +238,34 @@ final class Daemon: @unchecked Sendable {
         stop(status: 0)
     }
 
-    /// Hangs up every session, waits briefly for exits, then quits.
+    /// Hangs up every session, waits briefly for exits, then quits. The
+    /// socket goes first: a terminal opened meanwhile (the app started again,
+    /// or right after "end all sessions") gets a daemon of its own instead of
+    /// ending with this one (2.14.2).
     private func shutdown() {
+        guard isServing else { return }
         DaemonLog.write("shutdown requested")
+        stopServing()
         // Exited sessions too: what their children left running ends (r7).
         sessions.values.forEach { $0.terminate() }
         queue.asyncAfter(deadline: .now() + Self.shutdownGrace) { [weak self] in self?.stop(status: 0) }
     }
 
-    private func stop(status: Int32) {
+    /// Gives up the socket path. Only once, and before the lock: afterwards
+    /// the path may belong to the next daemon.
+    private func stopServing() {
+        guard isServing else { return }
+        isServing = false
         listener?.cancel()
         unlink(socketPath)
+        // Unlocked, not just closed: a child between fork and exec still
+        // holds a copy of the descriptor.
+        flock(lock, LOCK_UN)
+        close(lock)
+    }
+
+    private func stop(status: Int32) {
+        stopServing()
         exit(status)
     }
 }

@@ -87,10 +87,11 @@ final class AppUpdater {
 
     /// Installs over this app and relaunches; on failure the app stays as
     /// it was and says why.
-    func install(_ release: ReleaseInfo, target: URL = Bundle.main.bundleURL, relaunch: Bool = true) async -> Bool {
+    /// `support` holds the download and the replaced app; tests give their own.
+    func install(_ release: ReleaseInfo, target: URL = Bundle.main.bundleURL,
+                 support: URL = AppConstants.Update.directory, relaunch: Bool = true) async -> Bool {
         state = .installing
         installError = nil
-        let support = AppConstants.Update.directory
         let plan = UpdateInstaller.Plan(release: release, target: target, bundleID: Self.bundleID,
                                         work: support.appendingPathComponent("download"),
                                         backup: support.appendingPathComponent("previous/\(target.lastPathComponent)"))
