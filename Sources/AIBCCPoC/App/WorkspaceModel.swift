@@ -153,6 +153,8 @@ final class WorkspaceModel {
     @ObservationIgnored var wrapUpWatch: Task<Void, Never>?
     /// The close confirmation (agent list X, pane menu).
     var closeRequest: TerminalPane?
+    /// "이어받아 새로 시작" was clicked: its sheet is open (+ContinueRunning).
+    var continueRequest: ContinueRequest?
     @ObservationIgnored private(set) var health: HealthMonitor?
     /// Scheduled activation (not in self-tests).
     @ObservationIgnored private(set) var activation: ActivationScheduler?

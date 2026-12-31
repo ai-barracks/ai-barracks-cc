@@ -76,6 +76,13 @@ struct LiveSession: Identifiable, Sendable, Equatable {
     var source = ""
     /// Claude's own ID of the conversation (aib 1.17.1), which names its transcript.
     var conversation: String?
+    /// The `aib start codex` that made a Codex session (aib's note, 1.16);
+    /// 0: none that still runs. Codex's own pid is its shared server's, which
+    /// runs the sessions of several windows and outlives them.
+    var launcher: Int32 = 0
+    /// `sessions/<id>.md` is there, under an ID aib takes. Looked up only for
+    /// a session that can be continued.
+    var hasRecord = false
 
     /// The ring is for what needs you now. A `blocked` process is waiting
     /// for as long as it lives; a `done` or `crashed` nobody looked at for
@@ -111,10 +118,13 @@ enum LivenessReader {
                 state: state, event: event, statusTimestamp: timestamp, runID: json["run_id"] as? String ?? "",
                 ack: ack(for: file), now: now, pid: process, staleAfter: staleAfter
             )
+            let isOpen = process == .alive && event != "SessionEnd"
             let session = LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
                                       cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
                                       updatedAt: timestamp, event: event, pidState: process, processStart: started,
-                                      source: json["source"] as? String ?? "", conversation: json["conversation"] as? String)
+                                      source: json["source"] as? String ?? "", conversation: json["conversation"] as? String,
+                                      launcher: isOpen && json["source"] as? String == "codex_hook" ? launcher(beside: file) : 0,
+                                      hasRecord: isOpen && hasRecord(id, beside: file))
             // Codex's shared server runs several sessions at once: only Claude's.
             let isClaude = session.source == "claude_hook"
             return (session, isClaude && process == .alive ? "\(pid) \(started)" : nil)
@@ -133,6 +143,28 @@ enum LivenessReader {
             moved.movedTo = now
             return moved
         }
+    }
+
+    /// The second word of `native/<session>.wrapper`: "<start, ms> <pid> <owners>"
+    /// (the owners grow with each /new). A start that was killed leaves its
+    /// note: a process younger than the note only has the same number.
+    private static func launcher(beside statusFile: URL) -> Int32 {
+        let name = statusFile.deletingPathExtension().lastPathComponent
+        let note = statusFile.deletingLastPathComponent().appendingPathComponent("native/\(name).wrapper")
+        guard case let .success(head) = BoundedFile.head(note.path, limit: AppConstants.Context.metaBytes) else { return 0 }
+        let words = String(decoding: head, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        guard words.count > 2, let noted = Int(words[0]), let pid = Int32(words[1]), pid > 1,
+              let started = ProcessTree.startSecond(of: pid), started <= noted / 1000 + 1 else { return 0 }
+        return pid
+    }
+
+    /// aib's rule for an ID (`_aib_valid_sid`), which becomes a path here, and
+    /// the file's own name.
+    private static func hasRecord(_ id: String, beside statusFile: URL) -> Bool {
+        guard id == statusFile.deletingPathExtension().lastPathComponent,
+              id.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]*$"#, options: .regularExpression) != nil else { return false }
+        let record = statusFile.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(id + ".md")
+        return (try? FileManager.default.attributesOfItem(atPath: record.path))?[.type] as? FileAttributeType == .typeRegular
     }
 
     private static func ack(for statusFile: URL) -> Liveness.Ack? {

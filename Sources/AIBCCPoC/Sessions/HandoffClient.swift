@@ -37,7 +37,12 @@ struct HandoffPreview: Decodable, Equatable, Sendable {
         let score: Double
         let matched: [String]
         let renderBytes: Int
-        enum CodingKeys: String, CodingKey { case id, path, line, date, kind, text, score, matched, renderBytes = "render_bytes" }
+        /// aib's hash of the text with its heading and parent bullet.
+        var hash: String? = nil
+        enum CodingKeys: String, CodingKey { case id, path, line, date, kind, text, score, matched, hash, renderBytes = "render_bytes" }
+        /// The same evidence in the next search: the id is a line number, which
+        /// moves when the file changes.
+        var key: String { path + "\n" + (hash ?? text) }
     }
     struct Group: Decodable, Equatable, Sendable, Identifiable {
         let path, topic: String
@@ -61,6 +66,13 @@ struct HandoffPreview: Decodable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case schema, source, query, summary, groups, estimate
         case previewID = "preview_id", defaultPicks = "default_picks", summaryBytes = "summary_bytes"
+    }
+}
+
+extension HandoffPreview {
+    /// aib's picks with the user's own choices (by `Item.key`) over them.
+    func picks(_ choices: [String: Bool]) -> Set<String> {
+        Set(groups.flatMap(\.items).filter { choices[$0.key] ?? defaultPicks.contains($0.id) }.map(\.id))
     }
 }
 

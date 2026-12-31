@@ -34,6 +34,7 @@ struct AgentListView: View {
                         AgentRow(pane: pane, state: pane.state, session: session,
                                  work: session.flatMap { work[$0.id] },
                                  context: workspace.context(of: pane, session: session),
+                                 continueFresh: workspace.continueAction(of: pane, session: session),
                                  slot: index < workspace.layout.paneCount ? index + 1 : nil,
                                  wrappingUp: workspace.wrapUps[pane.id] != nil,
                                  close: { pane.hasExited ? workspace.closePane(id: pane.id) : (workspace.closeRequest = pane) })
@@ -100,6 +101,8 @@ private struct AgentRow: View {
     let session: LiveSession?
     let work: AgentWork?
     let context: AgentContext?
+    /// "이어받아 새로 시작"; nil: not now.
+    let continueFresh: (() -> Void)?
     /// 1-based slot, nil when held off screen.
     let slot: Int?
     /// "정리하고 닫기" sent: closes when the agent's turn finishes.
@@ -123,6 +126,7 @@ private struct AgentRow: View {
                     if let context { ContextLabel(context: context, prefix: " · ") }
                 }
                 .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+                if let continueFresh { ContinueButton(action: continueFresh) }
                 // What the program titles its screen: the agent's own
                 // one-line summary of what it is on, as it changes.
                 if let screen = screenTitle {

@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// Which session to continue with which agent (the History Continue menu).
+/// Which session to continue with which agent (the History Continue menu, or
+/// "이어받아 새로 시작" of a running one).
 struct HandoffTarget: Identifiable, Equatable {
     let sessionID: String
     let client: String
+    /// Set while its conversation is still open: aib's run of it.
+    var runID: String?
+    var isRunning: Bool { runID != nil }
     var id: String { sessionID + "|" + client }
     /// nil: a client the app no longer starts (Gemini).
     var agent: AgentClient? { AgentClient(rawValue: client).flatMap { AgentClient.agents.contains($0) ? $0 : nil } }
@@ -35,9 +39,14 @@ struct HandoffSheet: View {
     @State private var phase = Phase.loading
     @State private var query = ""
     @State private var picked: Set<String> = []
+    /// What the user turned on or off, by `Item.key`: a search nobody asked for
+    /// (the record changed) must not hand over what they dropped.
+    @State private var choices: [String: Bool] = [:]
     @State private var added: [String] = []
     @State private var addField = ""
     @State private var note: String?
+    /// Why the last "시작" did not start, next to the buttons.
+    @State private var problem: String?
     @State private var generation = 0
     @State private var starting = false
     /// Starts from the Agents bar's checkboxes; a change here is for this start only.
@@ -51,10 +60,17 @@ struct HandoffSheet: View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
             Text("이어가기: \(target.client)").font(Tokens.Font.title)
             Text(target.sessionID).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
+            if target.isRunning {
+                Text(HandoffTarget.runningNote).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             content
             if let agent = target.agent {
                 LaunchOptionsView(client: agent, approval: ApprovalCache.shared.approval(barrackPath: barrack), options: $options)
                     .disabled(starting)
+            }
+            if let problem {
+                Text(problem).font(Tokens.Font.meta).foregroundStyle(Tokens.orange).fixedSize(horizontal: false, vertical: true)
             }
             footer
         }
@@ -118,7 +134,10 @@ struct HandoffSheet: View {
 
     private func itemRow(_ item: HandoffPreview.Item) -> some View {
         Toggle(isOn: Binding(get: { picked.contains(item.id) },
-                             set: { on in if on { picked.insert(item.id) } else { picked.remove(item.id) } })) {
+                             set: { on in
+                                 choices[item.key] = on
+                                 if on { picked.insert(item.id) } else { picked.remove(item.id) }
+                             })) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.dated(item)).font(Tokens.Font.body).lineLimit(3).help(item.text)
                 Text("\(item.path):\(item.line)\(item.matched.isEmpty ? "" : " · 겹친 말: " + item.matched.joined(separator: ", "))")
@@ -143,7 +162,8 @@ struct HandoffSheet: View {
 
     private var footer: some View {
         HStack {
-            if case let .ready(p) = phase {
+            // Two files' sizes: beside a running conversation's size they would read as what is saved.
+            if case let .ready(p) = phase, !target.isRunning {
                 Text("현재 방식 약 \(kb(p.estimate.currentBytes)) → 인계(기본 선택) 약 \(kb(p.estimate.handoffBytes))")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
             }
@@ -163,8 +183,8 @@ struct HandoffSheet: View {
     private func record(_ choice: HandoffLog.Choice) {
         guard !logged else { return }
         logged = true
-        let line = HandoffLog.line(choice, phase: phase.name, sessionID: target.sessionID, client: target.client,
-                                   app: HandoffLog.appVersion, aib: AibUpdate.shared.installed?.description)
+        let line = HandoffLog.line(choice, phase: phase.name, target: target, app: HandoffLog.appVersion,
+                                   aib: AibUpdate.shared.installed?.description)
         let barrack = barrack
         Task.detached(priority: .utility) { HandoffLog.append(line, barrack: barrack) }  // file work off the main actor
     }
@@ -184,7 +204,9 @@ struct HandoffSheet: View {
         note = nil
     }
 
-    private func load(query: String?) async {
+    private func load(query: String?, keepsChoices: Bool = false) async {
+        if !keepsChoices { choices = [:] }
+        problem = nil
         generation += 1
         let mine = generation
         phase = .loading
@@ -193,7 +215,7 @@ struct HandoffSheet: View {
         switch result {
         case let .success(preview):
             phase = .ready(preview)
-            picked = Set(preview.defaultPicks)
+            picked = preview.picks(choices)
             if query == nil { self.query = preview.query }
         case .failure(.unsupported): phase = .unsupported
         case .failure(.stale): phase = .failed("근거가 바뀌었습니다")
@@ -202,7 +224,7 @@ struct HandoffSheet: View {
     }
 
     private func start() async {
-        guard case let .ready(preview) = phase, !starting, !closed else { return }
+        guard case let .ready(preview) = phase, !starting, !closed, canStart() else { return }
         starting = true
         defer { starting = false }
         let mine = generation
@@ -213,31 +235,33 @@ struct HandoffSheet: View {
         guard !closed, mine == generation else { return }  // cancelled, or the preview was replaced meanwhile
         switch result {
         case let .success(written):
-            record(.handoff)
-            launch(prompt: written.prompt, options: shown)
+            launch(.handoff, prompt: written.prompt, options: shown)
         case .failure(.stale):
-            note = "근거가 바뀌었습니다. 다시 불러옵니다."
-            await load(query: query)
+            await load(query: query, keepsChoices: true)
+            if case .ready = phase { problem = "세션 기록이나 근거가 바뀌어 다시 불러왔습니다. 확인하고 다시 시작하세요." }
         case .failure(.unsupported): phase = .unsupported
         case let .failure(.failed(message)): phase = .failed(message)
         }
     }
 
     private func startLegacy() {
-        record(.legacy)
-        launch(prompt: SessionRecords.continuePrompt(sessionID: target.sessionID), options: shownOptions)
+        launch(.legacy, prompt: SessionRecords.continuePrompt(sessionID: target.sessionID), options: shownOptions)
     }
 
     /// The same start as New Agent: model profile, checkboxes, approval policy.
     /// (Before 2.12 Continue built its own command, without any of them.)
-    private func launch(prompt: String, options: LaunchOptions) {
-        // The agent starts in the selected barrack; the session is this one's.
-        guard workspace.selectedBarrack?.path == barrack else {
-            note = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
-            return
-        }
-        if let start = AgentStart.continuing(target, prompt: prompt, options: options) { _ = workspace.launch(start) }
+    private func launch(_ choice: HandoffLog.Choice, prompt: String, options: LaunchOptions) {
+        guard canStart() else { return }
+        record(choice)
+        if let start = AgentStart.continuing(target, prompt: prompt, options: options, barrack: barrack) { _ = workspace.launch(start) }
         dismiss()
+    }
+
+    /// The agent starts in the selected barrack; the session is this one's.
+    /// Asked before the write and again after it.
+    private func canStart() -> Bool {
+        problem = workspace.continueProblem(target, barrack: barrack)
+        return problem == nil
     }
 
     /// A checkbox that is off because it cannot apply counts as off.

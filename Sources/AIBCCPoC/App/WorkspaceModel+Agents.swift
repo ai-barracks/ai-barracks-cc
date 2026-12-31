@@ -26,6 +26,11 @@ extension WorkspaceModel {
             navigate { [weak self] in _ = self?.launch(requested) }
             return nil
         }
+        if let source = requested.source, let problem = continueProblem(source.target, barrack: source.barrack) {
+            notices.post(AppNotice(kind: .panes, title: HandoffTarget.refusedTitle, body: problem, actionLabel: nil,
+                                   barrackID: selectedBarrackID, sessionID: nil))
+            return nil
+        }
         let approval = selectedApproval
         let start = requested.allowed(approval: approval, aib: AibUpdate.shared.installed)
         if client == .codex, approval == .all, let barrack = selectedBarrack, !CodexGuidance.acknowledged(barrack.path) {

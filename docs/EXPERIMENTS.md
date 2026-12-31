@@ -19,7 +19,7 @@
 - **무엇**: Continue를 누르면 이전 세션 요약과 관련 근거(wiki·RULES·다른 세션)를 골라 다음 에이전트에게 넘기는 시트.
 - **전제**: 이 맥의 `/Applications`가 2.2.0이라 시트가 깔려 있지 않았습니다. 2026-12-10에 2.5.1을 설치했습니다.
 - **계측**: 2.5.2부터 Continue를 누를 때 고른 것(시트·기존 방식·취소)을 `sessions/.handoff/log.jsonl`에 한 줄로 남깁니다. 경로·프롬프트는 남기지 않습니다.
-- **판정 전에 바뀐 화면**: 2.14.1(2026-12-30)부터 시트가 이전 세션의 Check를 두 줄에서 자르지 않고 끝까지 보여 줍니다. 고른 것을 셀 때 날짜가 아니라 로그의 `app` 버전으로 나눕니다.
+- **판정 전에 바뀐 화면**: 2.14.1(2026-12-30)부터 시트가 이전 세션의 Check를 두 줄에서 자르지 않고 끝까지 보여 줍니다. 고른 것을 셀 때 날짜가 아니라 로그의 `app` 버전으로 나눕니다. 2.18.0부터 같은 시트를 실행 중인 대화에서도 엽니다(E6). 그 줄에는 `"from":"running"`이 있으니 E1에서는 뺍니다.
 - **시작**: 2026-12-10(2.5.2 출시, 이 맥 설치)
 - **판정일**: 2027-01-09
 - **걷어 내는 방법**: Continue를 기존 방식(최근 기록 이어 가기)으로 되돌리고 시트 코드를 지웁니다. `aib handoff`는 CLI에 남겨도 됩니다.
@@ -69,4 +69,16 @@
 - **시작**: aib 1.15.0 출시 뒤 개발용 배럭을 sync한 날
 - **판정일**: 시작 + 30일
 - **걷어 내는 방법**: aib의 `templates/skills/deepen/`과 `.sync-manifest`의 한 줄을 지웁니다. 배럭에 남은 사본은 표에 설명문 한 줄로 남을 뿐이라 지워도 되고 둬도 됩니다. aibcc에서는 `StarterSkill.deepen`과 진입점 두 곳(⌘K, New Agent 막대), `isDeepenSheetPresented`를 지웁니다.
+- **판정**: (대기)
+
+### E6. 이어받아 새로 시작: 실행 중인 대화에서 바로 (aibcc 2.18)
+
+- **무엇**: 쉬고 있는 에이전트의 문맥 크기 옆 단추. Continue와 같은 인계 시트를 열어 새 대화로 이어 갑니다. 2.16은 문맥 크기를 보여 주기만 했고, 이어받으려면 터미널을 닫고 History에서 세션을 다시 찾아야 했습니다.
+- **왜**: 2026-12-18~30 개발용 맥의 Claude 메인 대화에서, 캐시 수명보다 오래 쉰 뒤 돌아온 19번을 모두 6만 토큰짜리 새 대화로 시작했다면 API 단가 환산으로 최대 8.4%가 줄었을 것으로 계산됩니다. 다시 찾아 읽는 비용을 뺀 상한이고, 실제로 줄어든 양이 아닙니다.
+- **계측**: `sessions/.handoff/log.jsonl`에서 `"from":"running"`인 줄. 시트에서 고른 것(인계·기존 방식·취소)이 남습니다. `approval: all`인 배럭의 첫 Codex는 그 뒤에 확인을 한 번 더 묻는데, 거기서 취소하거나 그 사이 상태가 바뀌어 시작하지 않아도 고른 것으로 남습니다.
+- **유지 기준**: 30일 동안 인계나 기존 방식을 5번 이상 골랐고, 새 대화가 이전 대화로 돌아가지 않고 일을 끝낸 사례가 한 건 이상.
+- **한계**: 줄어든 토큰은 재지 않습니다. 이어 갔을 때의 비용은 알 수 없기 때문입니다.
+- **시작**: 2.18.0을 이 맥에 설치한 날
+- **판정일**: 시작 + 30일
+- **걷어 내는 방법**: `Sessions/ContinueRunning.swift`와 그것을 부르는 네 곳(에이전트 목록, 칸 머리글, Barrack 세션 목록, MainView의 시트)을 지웁니다. 남는 것은 `ContinueRequest`를 쓰는 `WorkspaceModel.continueRequest`, `HandoffTarget.runID`·`isRunning`과 그것을 보는 `HandoffSheet`·`HandoffLog.from`, `AgentStart.source`와 `launch`의 재확인, `LiveSession`의 `launcher`·`hasRecord`, `ProcessTree.startSecond`, `ContinueRunningTests.swift`와 등록 두 곳(`SelfTestRunner`, `CriteriaCatalog`의 CX-02)입니다. 시트의 배럭 확인(`continueProblem`의 첫 줄과 `otherBarrackNote`)은 E1이 쓰므로 `HandoffSheet`로 옮깁니다. E1을 먼저 걷어 내면 같은 시트를 쓰는 이 단추도 함께 지웁니다.
 - **판정**: (대기)
