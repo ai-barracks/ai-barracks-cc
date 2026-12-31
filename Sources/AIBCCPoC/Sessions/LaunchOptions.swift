@@ -33,14 +33,19 @@ struct AgentStart: Equatable, Sendable {
     var task: String? = nil
     /// The pane's title; nil: the client's name.
     var title: String? = nil
+    /// The session it goes on from, looked at again when the agent starts: a
+    /// question (Codex's guidance, an unsaved edit) can come between.
+    var source: ContinueRequest? = nil
 
     /// History › Continue. nil: a client the app no longer starts (Gemini).
-    static func continuing(_ target: HandoffTarget, prompt: String, options: LaunchOptions) -> AgentStart? {
-        target.agent.map { AgentStart(client: $0, options: options, task: prompt, title: "continue") }
+    static func continuing(_ target: HandoffTarget, prompt: String, options: LaunchOptions, barrack: String? = nil) -> AgentStart? {
+        target.agent.map { client in
+            AgentStart(client: client, options: options, task: prompt, title: "continue", source: barrack.map { ContinueRequest(target: target, barrack: $0) })
+        }
     }
 
     func allowed(approval: Approval, aib: ReleaseVersion?) -> AgentStart {
-        AgentStart(client: client, options: options.allowed(approval: approval, aib: aib), task: task, title: title)
+        AgentStart(client: client, options: options.allowed(approval: approval, aib: aib), task: task, title: title, source: source)
     }
 
     /// The `aib start …` line; nil for a plain shell.

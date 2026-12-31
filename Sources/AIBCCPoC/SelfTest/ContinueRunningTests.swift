@@ -49,7 +49,7 @@ enum ContinueRunningTests {
         let start = ContinuousClock.now
         var failures: [String] = []
         func keys(_ isRunning: Bool) -> [String: String] {
-            let target = HandoffTarget(sessionID: "claude-1", client: "claude", isRunning: isRunning)
+            let target = HandoffTarget(sessionID: "claude-1", client: "claude", runID: isRunning ? "r" : nil)
             let line = HandoffLog.line(.handoff, phase: "ready", target: target, app: "2.18.0", aib: "1.22.0")
             return (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: String] ?? [:]
         }
@@ -90,9 +90,9 @@ enum ContinueRunningTests {
         defer { agent.terminate() }
         ContextUsageTests.write([ContextUsageTests.request(1, 0, 45_000)], to: root.appendingPathComponent("projects/-x/conversation-1.jsonl"))
         let status = root.appendingPathComponent("b/sessions/.live/claude-1.status"), record = root.appendingPathComponent("b/sessions/claude-1.md")
-        func write(state: String) {
+        func write(state: String, run: String = "r") {
             let now = Int(Date().timeIntervalSince1970)
-            ContextUsageTests.write([#"{"session_id":"claude-1","run_id":"r","state":"\#(state)","event":"Stop","ts":\#(now),"pid":\#(agent.processIdentifier),"source":"claude_hook","conversation":"conversation-1"}"#], to: status)
+            ContextUsageTests.write([#"{"session_id":"claude-1","run_id":"\#(run)","state":"\#(state)","event":"Stop","ts":\#(now),"pid":\#(agent.processIdentifier),"source":"claude_hook","conversation":"conversation-1"}"#], to: status)
         }
         write(state: "done")
         let barrack = Barrack(name: "b", path: root.appendingPathComponent("b").path, description: nil)
@@ -114,13 +114,22 @@ enum ContinueRunningTests {
         if let problem = problem() { failures.append("resting: \(problem)") }
         write(state: "working")
         if problem() != HandoffTarget.changedNote { failures.append("starts though the agent works again") }
+        model.liveness.refresh()
         if target() != nil { failures.append("still offered while it works") }
         let history = HandoffTarget(sessionID: "claude-1", client: "claude")
         if problem(history) != nil { failures.append("History › Continue does not ask for a resting agent") }
         write(state: "done")
         if problem() != nil { failures.append("rests again") }
+        write(state: "done", run: "r2")
+        if problem() != HandoffTarget.changedNote { failures.append("starts for another conversation of the same session") }
+        write(state: "working")
+        // Codex's question came between the sheet and the start: looked at again.
+        let late = AgentStart.continuing(found, prompt: "p", options: LaunchOptions(), barrack: barrack.path)
+        if late?.allowed(approval: .risky, aib: nil).source != ContinueRequest(target: found, barrack: barrack.path) { failures.append("the start forgets its session") }
+        if let late, model.launch(late) != nil || !model.panes.isEmpty || model.notices.notices.last?.title != HandoffTarget.refusedTitle { failures.append("started after the question") }
+        write(state: "done")
         try? FileManager.default.removeItem(at: record)
-        if problem() != HandoffTarget.changedNote { failures.append("starts without a session file") }
+        if problem() != HandoffTarget.noRecordNote { failures.append("without a session file: \(problem() ?? "starts")") }
         model.selectedBarrackID = other.id
         if problem(found) != HandoffTarget.otherBarrackNote || problem(history) != HandoffTarget.otherBarrackNote { failures.append("starts in another barrack") }
         return ContextUsageTests.result("CX-02d", "상태 파일 → 단추 → 인계 시트 요청, 누르기만 해서는 아무것도 시작하지 않음, 작업을 시작하면 사라지고 열린 시트도 시작하지 않음", failures, start)
@@ -139,44 +148,59 @@ enum ContinueRunningTests {
         for (name, session, root, want) in [("A in its own", a, 100, true), ("B in the server's", b, 100, false), ("B in its own", b, 200, true),
                                             ("no note", bare, 100, false), ("Claude by its pid", claude, 100, true), ("no terminal", a, 0, false)] as [(String, LiveSession, pid_t, Bool)]
         where session.isIn(terminal: root, isDescendant: under) != want { failures.append(name) }
-        for (name, session, closing, want) in [("A closes", a, [(100, .codex)], true), ("only A closes", b, [(100, .codex)], false), ("could be this one", bare, [(200, .codex)], true),
-                                               ("a shell's", bare, [(200, nil)], true), ("Claude's closes", bare, [(200, .claude)], false),
-                                               ("nothing closes", bare, [], false)] as [(String, LiveSession, [(root: pid_t?, agent: AgentClient?)], Bool)]
+        for (name, session, closing, want) in [("A closes", a, [100], true), ("only A closes", b, [100], false), ("could be this one", bare, [200], true),
+                                               ("nothing closes", bare, [], false), ("another Claude closes", claude, [200], false)] as [(String, LiveSession, [pid_t?], Bool)]
         where session.isClosing(in: closing, isDescendant: under) != want { failures.append(name) }
         // aib's files.
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-cx2-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let now = Int(Date().timeIntervalSince1970)
-        for (id, event) in [("codex-1", "Stop"), ("codex-2", "SessionEnd")] {
+        let mine = ProcessTree.startSecond(of: getpid()) ?? 0
+        if abs(mine - now) > 3_600 { failures.append("own start \(mine)") }
+        for (file, event, id) in [("codex-1", "Stop", "codex-1"), ("codex-2", "SessionEnd", "codex-2"), ("codex-3", "Stop", "codex-3"), ("codex-4", "Stop", "../README")] {
             ContextUsageTests.write([#"{"session_id":"\#(id)","run_id":"r","state":"done","event":"\#(event)","ts":\#(now),"pid":\#(getpid()),"source":"codex_hook"}"#],
-                                    to: root.appendingPathComponent("sessions/.live/\(id).status"))
+                                    to: root.appendingPathComponent("sessions/.live/\(file).status"))
+            ContextUsageTests.write(["# Session"], to: root.appendingPathComponent("sessions/\(file).md"))
         }
-        ContextUsageTests.write(["1767070000000 4242 " + Array(repeating: String(repeating: "a", count: 64), count: 2_000).joined(separator: " ")],
+        ContextUsageTests.write(["\(now * 1000) \(getpid()) " + Array(repeating: String(repeating: "a", count: 64), count: 2_000).joined(separator: " ")],
                                 to: root.appendingPathComponent("sessions/.live/native/codex-1.wrapper"))
-        ContextUsageTests.write(["# Session"], to: root.appendingPathComponent("sessions/codex-1.md"))
+        // The start was killed, and this process, younger than the note, has its number.
+        ContextUsageTests.write(["\((mine - 60) * 1000) \(getpid()) -"], to: root.appendingPathComponent("sessions/.live/native/codex-3.wrapper"))
+        ContextUsageTests.write(["# Not a session"], to: root.appendingPathComponent("README.md"))
         let read = LivenessReader.read(barrackPath: root.path).sorted { $0.id < $1.id }
-        if read.map(\.launcher) != [4242, 0] || read.map(\.hasRecord) != [true, false] { failures.append("read \(read)") }
+        if read.map(\.id) != ["../README", "codex-1", "codex-2", "codex-3"] || read.map(\.launcher) != [0, getpid(), 0, 0]
+            || read.map(\.hasRecord) != [false, true, false, true] { failures.append("read \(read)") }
         return ContextUsageTests.result("CX-02e", "Codex 공용 서버: 세션이 도는 터미널은 aib의 시작 기록으로만 정함, 끝난 세션과 정리 중인 세션 구분", failures, start)
     }
 
     /// CX-02f: the record of a running session changes under the sheet; the
-    /// search that follows must not bring back what the user dropped.
+    /// searches that follow must not bring back what the user dropped.
     static func picks() -> TestResult {
         let start = ContinuousClock.now
         var failures: [String] = []
-        /// Items by their text; aib's id is `path:line`.
+        /// Items by their text; aib's id is `path:line`. "text/hash" sets the hash.
         func preview(_ items: [String], usual: [Int]) -> HandoffPreview? {
-            let list = items.enumerated().map { #"{"id":"p:\#($0.offset)","path":"p","line":\#($0.offset),"date":"","kind":"","text":"\#($0.element)","score":1,"matched":[],"render_bytes":1}"# }.joined(separator: ",")
+            let list = items.enumerated().map { line, item in
+                let parts = item.split(separator: "/")
+                let hash = parts.count > 1 ? #","hash":"\#(parts[1])""# : ""
+                return #"{"id":"p:\#(line)","path":"p","line":\#(line),"date":"","kind":"","text":"\#(parts[0])","score":1,"matched":[],"render_bytes":1\#(hash)}"#
+            }.joined(separator: ",")
             let json = #"{"schema":1,"preview_id":"x","source":{"id":"s","path":"s","bytes":1},"query":"q","summary":{"task":"","log":[],"decisions":[],"blockers":[],"retries":[]},"groups":[{"path":"p","topic":"t","score":1,"items":[\#(list)]}],"default_picks":[\#(usual.map { "\"p:\($0)\"" }.joined(separator: ","))],"summary_bytes":1,"estimate":{"current_bytes":1,"handoff_bytes":1}}"#
             return try? JSONDecoder().decode(HandoffPreview.self, from: Data(json.utf8))
         }
-        guard let last = preview(["a", "b", "c", "d"], usual: [0, 1]), let new = preview(["e", "a", "b", "c"], usual: [0, 1, 2]) else {
+        guard let first = preview(["a", "b", "c", "d"], usual: [0, 1]), let second = preview(["e", "a", "b", "c"], usual: [0, 1]),
+              let third = preview(["e", "a", "b", "c"], usual: [0, 1, 2]), let hashed = preview(["b/1", "b/2"], usual: [0, 1]) else {
             return ContextUsageTests.result("CX-02f", "다시 불러온 근거", ["fixture"], start)
         }
+        let items = first.groups[0].items
         // Dropped b, chose c and d by hand; then d is gone and a new e stands above the rest.
-        let kept = new.picks(keeping: ["p:0", "p:2", "p:3"], of: last)
-        if kept != ["p:0", "p:1", "p:3"] { failures.append("kept \(kept.sorted())") }
-        if new.picks(keeping: ["p:0", "p:1"], of: last) != ["p:0", "p:1", "p:2"] { failures.append("nothing changed by hand") }
-        return ContextUsageTests.result("CX-02f", "세션 기록이 바뀌어 다시 불러와도 사용자가 뺀 근거는 빠진 채, 더한 근거는 그대로", failures, start)
+        let choices = [items[1].key: false, items[2].key: true, items[3].key: true]
+        for (name, preview, want) in [("as shown", first, ["p:0", "p:2", "p:3"]), ("b not usual now", second, ["p:0", "p:1", "p:3"]),
+                                      ("b usual again", third, ["p:0", "p:1", "p:3"])] as [(String, HandoffPreview, Set<String>)]
+        where preview.picks(choices) != want { failures.append("\(name): \(preview.picks(choices).sorted())") }
+        if third.picks([:]) != ["p:0", "p:1", "p:2"] { failures.append("no choices: aib's picks") }
+        // The same words under another heading are other evidence.
+        if hashed.picks([hashed.groups[0].items[0].key: false]) != ["p:1"] { failures.append("by aib's hash") }
+        return ContextUsageTests.result("CX-02f", "세션 기록이 바뀌어 거듭 다시 불러와도 사용자가 뺀 근거는 빠진 채, 더한 근거는 그대로", failures, start)
     }
 }

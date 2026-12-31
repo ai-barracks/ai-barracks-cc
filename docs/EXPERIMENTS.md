@@ -80,5 +80,5 @@
 - **한계**: 줄어든 토큰은 재지 않습니다. 이어 갔을 때의 비용은 알 수 없기 때문입니다.
 - **시작**: 2.18.0을 이 맥에 설치한 날
 - **판정일**: 시작 + 30일
-- **걷어 내는 방법**: `Sessions/ContinueRunning.swift`와 그것을 부르는 네 곳(에이전트 목록, 칸 머리글, Barrack 세션 목록, MainView의 시트)을 지웁니다. 남는 것은 `ContinueRequest`를 쓰는 `WorkspaceModel.continueRequest`, `HandoffTarget.isRunning`과 그것을 보는 `HandoffSheet`·`HandoffLog.from`, `LiveSession`의 `launcher`·`hasRecord`, `ContinueRunningTests.swift`와 등록 두 곳(`SelfTestRunner`, `CriteriaCatalog`의 CX-02)입니다. 시트의 배럭 확인(`continueProblem`의 첫 줄)은 E1이 쓰므로 `HandoffSheet`로 옮깁니다. E1을 먼저 걷어 내면 같은 시트를 쓰는 이 단추도 함께 지웁니다.
+- **걷어 내는 방법**: `Sessions/ContinueRunning.swift`와 그것을 부르는 네 곳(에이전트 목록, 칸 머리글, Barrack 세션 목록, MainView의 시트)을 지웁니다. 남는 것은 `ContinueRequest`를 쓰는 `WorkspaceModel.continueRequest`, `HandoffTarget.runID`·`isRunning`과 그것을 보는 `HandoffSheet`·`HandoffLog.from`, `AgentStart.source`와 `launch`의 재확인, `LiveSession`의 `launcher`·`hasRecord`, `ProcessTree.startSecond`, `ContinueRunningTests.swift`와 등록 두 곳(`SelfTestRunner`, `CriteriaCatalog`의 CX-02)입니다. 시트의 배럭 확인(`continueProblem`의 첫 줄과 `otherBarrackNote`)은 E1이 쓰므로 `HandoffSheet`로 옮깁니다. E1을 먼저 걷어 내면 같은 시트를 쓰는 이 단추도 함께 지웁니다.
 - **판정**: (대기)

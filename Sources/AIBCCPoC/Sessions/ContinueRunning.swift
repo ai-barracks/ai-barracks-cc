@@ -20,12 +20,14 @@ extension HandoffTarget {
     static func running(_ session: LiveSession, hasContext: Bool, isWrappingUp: @autoclosure () -> Bool) -> HandoffTarget? {
         guard hasContext, [.done, .idle, .blocked].contains(session.state), session.pidState == .alive, session.event != "SessionEnd",
               session.movedTo == nil, session.hasRecord, let client = session.client, !isWrappingUp() else { return nil }
-        return HandoffTarget(sessionID: session.id, client: client.rawValue, isRunning: true)
+        return HandoffTarget(sessionID: session.id, client: client.rawValue, runID: session.runID)
     }
 
     /// The summary comes from the session's record, and an agent that was not
     /// asked to finish may not have written the last of it.
-    static let runningNote = "대화 내용은 넘어가지 않습니다. 세션 기록의 요약과 아래에서 고른 근거만 전달합니다. Log에 최근 작업이 없으면 먼저 그 에이전트에게 적어 달라고 하세요. 지금 대화는 닫지 않습니다."
+    static let runningNote = "대화 내용은 넘어가지 않습니다. '시작'은 세션 기록의 요약, 검색어, 아래에서 고른 근거를 전달하고, '기존 방식'은 세션 기록 전체를 읽게 합니다. Log에 최근 작업이 없으면 먼저 그 에이전트에게 적어 달라고 하세요. 지금 대화는 닫지 않습니다."
+    static let refusedTitle = "이어받아 시작하지 않았습니다"
+    static let noRecordNote = "세션 파일이 없어 이어받을 수 없습니다."
     static let changedNote = "그 에이전트가 다시 일하고 있거나 정리 중이거나 끝나서 시작하지 않았습니다. 쉬고 있을 때 다시 시작하세요. 이미 끝난 세션은 History의 Continue로 이어 갑니다."
     static let otherBarrackNote = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
 }
@@ -49,11 +51,10 @@ extension LiveSession {
     }
 
     /// Whether one of the terminals about to close is this one's. A Codex
-    /// session without a note could be in any of them that is not Claude's.
-    func isClosing(in terminals: [(root: pid_t?, agent: AgentClient?)],
-                   isDescendant: (pid_t, pid_t) -> Bool = { ProcessTree.isDescendant($0, of: $1) }) -> Bool {
-        if client == .codex, launcher == 0 { return terminals.contains { $0.agent != .claude } }
-        return terminals.contains { isIn(terminal: $0.root, isDescendant: isDescendant) }
+    /// session without a note could be in any of them.
+    func isClosing(in terminals: [pid_t?], isDescendant: (pid_t, pid_t) -> Bool = { ProcessTree.isDescendant($0, of: $1) }) -> Bool {
+        if client == .codex, launcher == 0 { return !terminals.isEmpty }
+        return terminals.contains { isIn(terminal: $0, isDescendant: isDescendant) }
     }
 }
 
@@ -74,15 +75,15 @@ extension WorkspaceModel {
         continueRequest = ContinueRequest(target: target, barrack: barrack.path)
     }
 
-    /// Why an open sheet must not start its agent now; nil: go on. The barrack
-    /// can change behind it, and a running agent can go back to work.
+    /// Why the next agent must not start now; nil: go on. While the sheet (or
+    /// Codex's question after it) is open, the barrack can change, and a running
+    /// agent can go back to work or start another conversation (a new run).
     func continueProblem(_ target: HandoffTarget, barrack path: String) -> String? {
         guard let barrack = selectedBarrack, barrack.path == path else { return HandoffTarget.otherBarrackNote }
         guard target.isRunning else { return nil }
-        liveness.refresh()
-        let session = liveness.sessions(of: barrack.id).first { $0.id == target.sessionID }
-        return session.flatMap { HandoffTarget.running($0, hasContext: true, isWrappingUp: isWrappingUp($0, in: barrack)) } == nil
-            ? HandoffTarget.changedNote : nil
+        guard let session = LivenessReader.read(barrackPath: path).first(where: { $0.id == target.sessionID }) else { return HandoffTarget.changedNote }
+        if HandoffTarget.running(session, hasContext: true, isWrappingUp: isWrappingUp(session, in: barrack)) == target { return nil }
+        return session.pidState == .alive && session.event != "SessionEnd" && !session.hasRecord ? HandoffTarget.noRecordNote : HandoffTarget.changedNote
     }
 
     private func codexSession(in pane: TerminalPane, of barrack: Barrack) -> LiveSession? {
@@ -91,7 +92,7 @@ extension WorkspaceModel {
 
     private func isWrappingUp(_ session: LiveSession, in barrack: Barrack) -> Bool {
         guard !wrapUps.isEmpty else { return false }
-        return session.isClosing(in: (grids[barrack.id]?.panes ?? []).filter { wrapUps[$0.id] != nil }.map { (root: $0.processID, agent: $0.agent) })
+        return session.isClosing(in: (grids[barrack.id]?.panes ?? []).filter { wrapUps[$0.id] != nil }.map(\.processID))
     }
 }
 

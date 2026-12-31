@@ -85,6 +85,14 @@ enum ProcessTree {
         return pid_t(info.pbi_ppid)
     }
 
+    /// When it started, in epoch seconds.
+    static func startSecond(of pid: pid_t) -> Int? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return Int(info.pbi_start_tvsec)
+    }
+
     /// The program in the foreground of `pid`'s terminal: its process
     /// group and leader name. nil when it cannot be read.
     static func foreground(of pid: pid_t?) -> ForegroundProgram? {

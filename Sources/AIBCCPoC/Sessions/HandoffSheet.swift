@@ -5,8 +5,9 @@ import SwiftUI
 struct HandoffTarget: Identifiable, Equatable {
     let sessionID: String
     let client: String
-    /// Its conversation is still open in a terminal.
-    var isRunning = false
+    /// Set while its conversation is still open: aib's run of it.
+    var runID: String?
+    var isRunning: Bool { runID != nil }
     var id: String { sessionID + "|" + client }
     /// nil: a client the app no longer starts (Gemini).
     var agent: AgentClient? { AgentClient(rawValue: client).flatMap { AgentClient.agents.contains($0) ? $0 : nil } }
@@ -38,6 +39,9 @@ struct HandoffSheet: View {
     @State private var phase = Phase.loading
     @State private var query = ""
     @State private var picked: Set<String> = []
+    /// What the user turned on or off, by `Item.key`: a search nobody asked for
+    /// (the record changed) must not hand over what they dropped.
+    @State private var choices: [String: Bool] = [:]
     @State private var added: [String] = []
     @State private var addField = ""
     @State private var note: String?
@@ -130,7 +134,10 @@ struct HandoffSheet: View {
 
     private func itemRow(_ item: HandoffPreview.Item) -> some View {
         Toggle(isOn: Binding(get: { picked.contains(item.id) },
-                             set: { on in if on { picked.insert(item.id) } else { picked.remove(item.id) } })) {
+                             set: { on in
+                                 choices[item.key] = on
+                                 if on { picked.insert(item.id) } else { picked.remove(item.id) }
+                             })) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(Self.dated(item)).font(Tokens.Font.body).lineLimit(3).help(item.text)
                 Text("\(item.path):\(item.line)\(item.matched.isEmpty ? "" : " · 겹친 말: " + item.matched.joined(separator: ", "))")
@@ -197,8 +204,9 @@ struct HandoffSheet: View {
         note = nil
     }
 
-    /// `picks`: what to choose in the new preview (else aib's default).
-    private func load(query: String?, picks: ((HandoffPreview) -> Set<String>)? = nil) async {
+    private func load(query: String?, keepsChoices: Bool = false) async {
+        if !keepsChoices { choices = [:] }
+        problem = nil
         generation += 1
         let mine = generation
         phase = .loading
@@ -207,7 +215,7 @@ struct HandoffSheet: View {
         switch result {
         case let .success(preview):
             phase = .ready(preview)
-            picked = picks?(preview) ?? Set(preview.defaultPicks)
+            picked = preview.picks(choices)
             if query == nil { self.query = preview.query }
         case .failure(.unsupported): phase = .unsupported
         case .failure(.stale): phase = .failed("근거가 바뀌었습니다")
@@ -229,8 +237,7 @@ struct HandoffSheet: View {
         case let .success(written):
             launch(.handoff, prompt: written.prompt, options: shown)
         case .failure(.stale):
-            let chosen = picked
-            await load(query: query) { $0.picks(keeping: chosen, of: preview) }
+            await load(query: query, keepsChoices: true)
             if case .ready = phase { problem = "세션 기록이나 근거가 바뀌어 다시 불러왔습니다. 확인하고 다시 시작하세요." }
         case .failure(.unsupported): phase = .unsupported
         case let .failure(.failed(message)): phase = .failed(message)
@@ -246,7 +253,7 @@ struct HandoffSheet: View {
     private func launch(_ choice: HandoffLog.Choice, prompt: String, options: LaunchOptions) {
         guard canStart() else { return }
         record(choice)
-        if let start = AgentStart.continuing(target, prompt: prompt, options: options) { _ = workspace.launch(start) }
+        if let start = AgentStart.continuing(target, prompt: prompt, options: options, barrack: barrack) { _ = workspace.launch(start) }
         dismiss()
     }
 
