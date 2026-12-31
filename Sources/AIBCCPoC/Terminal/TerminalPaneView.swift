@@ -46,8 +46,9 @@ struct TerminalPaneView: View {
             }
             Spacer(minLength: 8)
             if let size = state.surfaceSize, size.columns >= AppConstants.Context.headerMinColumns,
-               let workspace, case let session = workspace.liveSession(of: pane), let context = workspace.context(of: pane, session: session) {
-                ContextLabel(context: context).fixedSize().foregroundStyle(.secondary)
+               let workspace {
+                let session = workspace.liveSession(of: pane)
+                if let context = workspace.context(of: pane, session: session) { ContextLabel(context: context).fixedSize().foregroundStyle(.secondary) }
                 if let action = workspace.continueAction(of: pane, session: session) { ContinueButton(isCompact: true, action: action) }
             }
             // A narrow slot drops the size before it squeezes the title.

@@ -41,6 +41,8 @@ struct HandoffSheet: View {
     @State private var added: [String] = []
     @State private var addField = ""
     @State private var note: String?
+    /// Why the last "시작" did not start, next to the buttons.
+    @State private var problem: String?
     @State private var generation = 0
     @State private var starting = false
     /// Starts from the Agents bar's checkboxes; a change here is for this start only.
@@ -62,6 +64,9 @@ struct HandoffSheet: View {
             if let agent = target.agent {
                 LaunchOptionsView(client: agent, approval: ApprovalCache.shared.approval(barrackPath: barrack), options: $options)
                     .disabled(starting)
+            }
+            if let problem {
+                Text(problem).font(Tokens.Font.meta).foregroundStyle(Tokens.orange).fixedSize(horizontal: false, vertical: true)
             }
             footer
         }
@@ -150,7 +155,8 @@ struct HandoffSheet: View {
 
     private var footer: some View {
         HStack {
-            if case let .ready(p) = phase {
+            // Two files' sizes: beside a running conversation's size they would read as what is saved.
+            if case let .ready(p) = phase, !target.isRunning {
                 Text("현재 방식 약 \(kb(p.estimate.currentBytes)) → 인계(기본 선택) 약 \(kb(p.estimate.handoffBytes))")
                     .font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
             }
@@ -191,7 +197,8 @@ struct HandoffSheet: View {
         note = nil
     }
 
-    private func load(query: String?) async {
+    /// `picks`: what to choose in the new preview (else aib's default).
+    private func load(query: String?, picks: ((HandoffPreview) -> Set<String>)? = nil) async {
         generation += 1
         let mine = generation
         phase = .loading
@@ -200,7 +207,7 @@ struct HandoffSheet: View {
         switch result {
         case let .success(preview):
             phase = .ready(preview)
-            picked = Set(preview.defaultPicks)
+            picked = picks?(preview) ?? Set(preview.defaultPicks)
             if query == nil { self.query = preview.query }
         case .failure(.unsupported): phase = .unsupported
         case .failure(.stale): phase = .failed("근거가 바뀌었습니다")
@@ -209,7 +216,7 @@ struct HandoffSheet: View {
     }
 
     private func start() async {
-        guard case let .ready(preview) = phase, !starting, !closed else { return }
+        guard case let .ready(preview) = phase, !starting, !closed, canStart() else { return }
         starting = true
         defer { starting = false }
         let mine = generation
@@ -220,31 +227,34 @@ struct HandoffSheet: View {
         guard !closed, mine == generation else { return }  // cancelled, or the preview was replaced meanwhile
         switch result {
         case let .success(written):
-            record(.handoff)
-            launch(prompt: written.prompt, options: shown)
+            launch(.handoff, prompt: written.prompt, options: shown)
         case .failure(.stale):
-            note = "근거가 바뀌었습니다. 다시 불러옵니다."
-            await load(query: query)
+            let chosen = picked
+            await load(query: query) { $0.picks(keeping: chosen, of: preview) }
+            if case .ready = phase { problem = "세션 기록이나 근거가 바뀌어 다시 불러왔습니다. 확인하고 다시 시작하세요." }
         case .failure(.unsupported): phase = .unsupported
         case let .failure(.failed(message)): phase = .failed(message)
         }
     }
 
     private func startLegacy() {
-        record(.legacy)
-        launch(prompt: SessionRecords.continuePrompt(sessionID: target.sessionID), options: shownOptions)
+        launch(.legacy, prompt: SessionRecords.continuePrompt(sessionID: target.sessionID), options: shownOptions)
     }
 
     /// The same start as New Agent: model profile, checkboxes, approval policy.
     /// (Before 2.12 Continue built its own command, without any of them.)
-    private func launch(prompt: String, options: LaunchOptions) {
-        // The agent starts in the selected barrack; the session is this one's.
-        guard workspace.selectedBarrack?.path == barrack else {
-            note = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
-            return
-        }
+    private func launch(_ choice: HandoffLog.Choice, prompt: String, options: LaunchOptions) {
+        guard canStart() else { return }
+        record(choice)
         if let start = AgentStart.continuing(target, prompt: prompt, options: options) { _ = workspace.launch(start) }
         dismiss()
+    }
+
+    /// The agent starts in the selected barrack; the session is this one's.
+    /// Asked before the write and again after it.
+    private func canStart() -> Bool {
+        problem = workspace.continueProblem(target, barrack: barrack)
+        return problem == nil
     }
 
     /// A checkbox that is off because it cannot apply counts as off.

@@ -14,16 +14,20 @@ struct ContinueRequest: Identifiable, Equatable {
 
 extension HandoffTarget {
     /// nil: it works, is about to close, has ended, or the app cannot tell
-    /// whose conversation it is.
-    static func running(_ session: LiveSession, hasContext: Bool, isWrappingUp: Bool) -> HandoffTarget? {
-        guard hasContext, !isWrappingUp, !session.state.isRunning, session.pidState != .dead, session.movedTo == nil,
-              let client = session.client else { return nil }
+    /// whose conversation it is. A Codex session that ended is `done` in a
+    /// server that lives on: the event tells. `isWrappingUp` is asked last
+    /// (it may walk the process tree).
+    static func running(_ session: LiveSession, hasContext: Bool, isWrappingUp: @autoclosure () -> Bool) -> HandoffTarget? {
+        guard hasContext, [.done, .idle, .blocked].contains(session.state), session.pidState == .alive, session.event != "SessionEnd",
+              session.movedTo == nil, session.hasRecord, let client = session.client, !isWrappingUp() else { return nil }
         return HandoffTarget(sessionID: session.id, client: client.rawValue, isRunning: true)
     }
 
     /// The summary comes from the session's record, and an agent that was not
     /// asked to finish may not have written the last of it.
-    static let runningNote = "세션 기록에 적힌 것만 넘어갑니다. 아래 Log에 최근 작업이 없으면 먼저 그 에이전트에게 적어 달라고 하세요. 지금 대화는 닫지 않습니다."
+    static let runningNote = "대화 내용은 넘어가지 않습니다. 세션 기록의 요약과 아래에서 고른 근거만 전달합니다. Log에 최근 작업이 없으면 먼저 그 에이전트에게 적어 달라고 하세요. 지금 대화는 닫지 않습니다."
+    static let changedNote = "그 에이전트가 다시 일하고 있거나 정리 중이거나 끝나서 시작하지 않았습니다. 쉬고 있을 때 다시 시작하세요. 이미 끝난 세션은 History의 Continue로 이어 갑니다."
+    static let otherBarrackNote = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
 }
 
 extension LiveSession {
@@ -35,23 +39,59 @@ extension LiveSession {
         default: nil
         }
     }
+
+    /// Whether it is the session of the terminal with this root process. For
+    /// Codex only aib's note says so, never the pid (see `launcher`).
+    func isIn(terminal root: pid_t?, isDescendant: (pid_t, pid_t) -> Bool = { ProcessTree.isDescendant($0, of: $1) }) -> Bool {
+        let process = client == .codex ? launcher : pid
+        guard let root, root > 0, process > 0 else { return false }
+        return isDescendant(process, root)
+    }
+
+    /// Whether one of the terminals about to close is this one's. A Codex
+    /// session without a note could be in any of them that is not Claude's.
+    func isClosing(in terminals: [(root: pid_t?, agent: AgentClient?)],
+                   isDescendant: (pid_t, pid_t) -> Bool = { ProcessTree.isDescendant($0, of: $1) }) -> Bool {
+        if client == .codex, launcher == 0 { return terminals.contains { $0.agent != .claude } }
+        return terminals.contains { isIn(terminal: $0.root, isDescendant: isDescendant) }
+    }
 }
 
 extension WorkspaceModel {
-    /// `pane`: where it runs, when the caller knows (else looked up).
-    func continueTarget(of session: LiveSession, in barrack: Barrack, pane known: TerminalPane? = nil) -> HandoffTarget? {
-        let pane = known ?? pane(running: session, in: barrack.id)
-        return .running(session, hasContext: context(of: session, in: barrack) != nil, isWrappingUp: pane.map { wrapUps[$0.id] != nil } ?? false)
+    func continueTarget(of session: LiveSession, in barrack: Barrack) -> HandoffTarget? {
+        .running(session, hasContext: context(of: session, in: barrack) != nil, isWrappingUp: isWrappingUp(session, in: barrack))
     }
 
     /// The button's action for the agent in a pane; nil: no button.
     func continueAction(of pane: TerminalPane, session: LiveSession?) -> (() -> Void)? {
-        guard !pane.hasExited, let session, let barrack = selectedBarrack, let target = continueTarget(of: session, in: barrack, pane: pane) else { return nil }
+        guard !pane.hasExited, let barrack = selectedBarrack,
+              let session = session.flatMap({ $0.client == .codex ? nil : $0 }) ?? codexSession(in: pane, of: barrack),
+              let target = continueTarget(of: session, in: barrack) else { return nil }
         return { [weak self] in self?.continueRunning(target, in: barrack) }
     }
 
     func continueRunning(_ target: HandoffTarget, in barrack: Barrack) {
         continueRequest = ContinueRequest(target: target, barrack: barrack.path)
+    }
+
+    /// Why an open sheet must not start its agent now; nil: go on. The barrack
+    /// can change behind it, and a running agent can go back to work.
+    func continueProblem(_ target: HandoffTarget, barrack path: String) -> String? {
+        guard let barrack = selectedBarrack, barrack.path == path else { return HandoffTarget.otherBarrackNote }
+        guard target.isRunning else { return nil }
+        liveness.refresh()
+        let session = liveness.sessions(of: barrack.id).first { $0.id == target.sessionID }
+        return session.flatMap { HandoffTarget.running($0, hasContext: true, isWrappingUp: isWrappingUp($0, in: barrack)) } == nil
+            ? HandoffTarget.changedNote : nil
+    }
+
+    private func codexSession(in pane: TerminalPane, of barrack: Barrack) -> LiveSession? {
+        liveness.sessions(of: barrack.id).first { $0.client == .codex && $0.isIn(terminal: pane.processID) }
+    }
+
+    private func isWrappingUp(_ session: LiveSession, in barrack: Barrack) -> Bool {
+        guard !wrapUps.isEmpty else { return false }
+        return session.isClosing(in: (grids[barrack.id]?.panes ?? []).filter { wrapUps[$0.id] != nil }.map { (root: $0.processID, agent: $0.agent) })
     }
 }
 

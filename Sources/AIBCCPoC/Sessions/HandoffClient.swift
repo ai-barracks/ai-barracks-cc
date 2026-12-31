@@ -64,6 +64,18 @@ struct HandoffPreview: Decodable, Equatable, Sendable {
     }
 }
 
+extension HandoffPreview {
+    /// aib's picks for this preview with what the user changed in the last one:
+    /// a search the user did not ask for must not hand over what they dropped.
+    /// An item's id is its line, which moves when the file changes: the same
+    /// item is the same text in the same file.
+    func picks(keeping picked: Set<String>, of last: HandoffPreview) -> Set<String> {
+        let changed = last.groups.flatMap(\.items).filter { picked.contains($0.id) != last.defaultPicks.contains($0.id) }
+        let choice = Dictionary(changed.map { ([$0.path, $0.text], picked.contains($0.id)) }, uniquingKeysWith: { first, _ in first })
+        return Set(groups.flatMap(\.items).filter { choice[[$0.path, $0.text]] ?? defaultPicks.contains($0.id) }.map(\.id))
+    }
+}
+
 struct HandoffWritten: Decodable, Equatable, Sendable {
     let schema: Int
     let file, prompt: String

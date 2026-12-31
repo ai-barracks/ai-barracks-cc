@@ -76,6 +76,12 @@ struct LiveSession: Identifiable, Sendable, Equatable {
     var source = ""
     /// Claude's own ID of the conversation (aib 1.17.1), which names its transcript.
     var conversation: String?
+    /// The `aib start codex` that made a Codex session (aib's note, 1.16);
+    /// 0: none known. Codex's own pid is its shared server's, which runs the
+    /// sessions of several windows and outlives them.
+    var launcher: Int32 = 0
+    /// `sessions/<id>.md` is there.
+    var hasRecord = true
 
     /// The ring is for what needs you now. A `blocked` process is waiting
     /// for as long as it lives; a `done` or `crashed` nobody looked at for
@@ -114,7 +120,9 @@ enum LivenessReader {
             let session = LiveSession(id: id, state: folded, ageSeconds: max(now - timestamp, 0), pid: pid,
                                       cwd: json["cwd"] as? String, runID: json["run_id"] as? String ?? "",
                                       updatedAt: timestamp, event: event, pidState: process, processStart: started,
-                                      source: json["source"] as? String ?? "", conversation: json["conversation"] as? String)
+                                      source: json["source"] as? String ?? "", conversation: json["conversation"] as? String,
+                                      launcher: json["source"] as? String == "codex_hook" && process == .alive ? launcher(of: id, in: directory) : 0,
+                                      hasRecord: isFile(directory.deletingLastPathComponent().appendingPathComponent(id + ".md")))
             // Codex's shared server runs several sessions at once: only Claude's.
             let isClaude = session.source == "claude_hook"
             return (session, isClaude && process == .alive ? "\(pid) \(started)" : nil)
@@ -133,6 +141,19 @@ enum LivenessReader {
             moved.movedTo = now
             return moved
         }
+    }
+
+    /// The second word of `native/<session>.wrapper`: "<start, ms> <pid> <owners>"
+    /// (the owners grow with each /new).
+    private static func launcher(of id: String, in directory: URL) -> Int32 {
+        guard case let .success(note) = BoundedFile.head(directory.appendingPathComponent("native/\(id).wrapper").path, limit: AppConstants.Context.metaBytes)
+        else { return 0 }
+        let words = String(decoding: note, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        return words.count > 2 ? Int32(words[1]) ?? 0 : 0
+    }
+
+    private static func isFile(_ file: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: file.path))?[.type] as? FileAttributeType == .typeRegular
     }
 
     private static func ack(for statusFile: URL) -> Liveness.Ack? {
