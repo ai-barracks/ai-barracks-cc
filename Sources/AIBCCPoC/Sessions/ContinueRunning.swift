@@ -29,6 +29,7 @@ extension HandoffTarget {
     static let refusedTitle = "이어받아 시작하지 않았습니다"
     static let noRecordNote = "세션 파일이 없어 이어받을 수 없습니다."
     static let changedNote = "그 에이전트가 다시 일하고 있거나 정리 중이거나 끝나서 시작하지 않았습니다. 쉬고 있을 때 다시 시작하세요. 이미 끝난 세션은 History의 Continue로 이어 갑니다."
+    static let otherConversationNote = "그 에이전트가 다른 대화로 넘어가서 시작하지 않았습니다. 이 창을 닫고 단추를 다시 누르세요."
     static let otherBarrackNote = "선택한 배럭이 바뀌어 시작하지 않았습니다. 이 세션의 배럭에서 다시 이어가세요."
 }
 
@@ -49,6 +50,20 @@ extension LiveSession {
         guard let root, root > 0, process > 0 else { return false }
         return isDescendant(process, root)
     }
+
+    /// Whether its Codex window went on to another conversation: on a shared
+    /// server aib files a /new as a session of its own, without a note, and
+    /// this one stays `done` with the window's. Any that began in the same
+    /// server after this one last spoke could be it.
+    func mayHaveGoneOn(among sessions: [LiveSession]) -> Bool {
+        sessions.contains {
+            $0.client == .codex && $0.id != id && $0.launcher == 0 && $0.pid == pid && $0.pidState == .alive && $0.event != "SessionEnd"
+                && ($0.runStart ?? $0.updatedAt) > updatedAt
+        }
+    }
+
+    /// aib's run ID starts with the second the conversation began.
+    private var runStart: Int? { runID.split(separator: "-").first.flatMap { Int($0) } }
 
     /// Whether one of the terminals about to close is this one's. A Codex
     /// session without a note could be in any of them.
@@ -83,11 +98,13 @@ extension WorkspaceModel {
         guard target.isRunning else { return nil }
         guard let session = LivenessReader.read(barrackPath: path).first(where: { $0.id == target.sessionID }) else { return HandoffTarget.changedNote }
         if HandoffTarget.running(session, hasContext: true, isWrappingUp: isWrappingUp(session, in: barrack)) == target { return nil }
+        if session.runID != target.runID || session.movedTo != nil { return HandoffTarget.otherConversationNote }
         return session.pidState == .alive && session.event != "SessionEnd" && !session.hasRecord ? HandoffTarget.noRecordNote : HandoffTarget.changedNote
     }
 
     private func codexSession(in pane: TerminalPane, of barrack: Barrack) -> LiveSession? {
-        liveness.sessions(of: barrack.id).first { $0.client == .codex && $0.isIn(terminal: pane.processID) }
+        let sessions = liveness.sessions(of: barrack.id)
+        return sessions.first { $0.client == .codex && $0.isIn(terminal: pane.processID) }.flatMap { $0.mayHaveGoneOn(among: sessions) ? nil : $0 }
     }
 
     private func isWrappingUp(_ session: LiveSession, in barrack: Barrack) -> Bool {

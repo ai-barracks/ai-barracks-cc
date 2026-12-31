@@ -121,7 +121,7 @@ enum ContinueRunningTests {
         write(state: "done")
         if problem() != nil { failures.append("rests again") }
         write(state: "done", run: "r2")
-        if problem() != HandoffTarget.changedNote { failures.append("starts for another conversation of the same session") }
+        if problem() != HandoffTarget.otherConversationNote { failures.append("starts for another conversation of the same session") }
         write(state: "working")
         // Codex's question came between the sheet and the start: looked at again.
         let late = AgentStart.continuing(found, prompt: "p", options: LaunchOptions(), barrack: barrack.path)
@@ -151,6 +151,16 @@ enum ContinueRunningTests {
         for (name, session, closing, want) in [("A closes", a, [100], true), ("only A closes", b, [100], false), ("could be this one", bare, [200], true),
                                                ("nothing closes", bare, [], false), ("another Claude closes", claude, [200], false)] as [(String, LiveSession, [pid_t?], Bool)]
         where session.isClosing(in: closing, isDescendant: under) != want { failures.append(name) }
+        // A stopped at 1000. /new in its window: aib files B apart, without a note.
+        func at(_ updated: Int, run: Int, launcher: Int32 = 0, pid: Int32 = 7, event: String = "Stop") -> LiveSession {
+            LiveSession(id: "codex-\(run)", state: .done, ageSeconds: 0, pid: pid, cwd: nil, runID: "\(run)-1-2", updatedAt: updated, event: event,
+                        pidState: .alive, source: "codex_hook", launcher: launcher)
+        }
+        let first = at(1_000, run: 900, launcher: 110)
+        for (name, others, want) in [("/new after it", [at(1_010, run: 1_005)], true), ("alone", [], false), ("one that ran beside it", [at(1_010, run: 950)], false),
+                                     ("another window's", [at(1_010, run: 1_005, launcher: 210)], false), ("ChatGPT's server", [at(1_010, run: 1_005, pid: 8)], false),
+                                     ("ended", [at(1_010, run: 1_005, event: "SessionEnd")], false)] as [(String, [LiveSession], Bool)]
+        where first.mayHaveGoneOn(among: [first] + others) != want { failures.append("gone on: \(name)") }
         // aib's files.
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("aibcc-cx2-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
