@@ -48,6 +48,9 @@ struct BarrackInfoPanel: View {
                                     if let context = workspace.context(of: session, in: barrack) { ContextLabel(context: context, prefix: " · ") }
                                 }
                                 .font(Tokens.Font.meta).foregroundStyle(Tokens.textTertiary)
+                                if let target = workspace.continueTarget(of: session, in: barrack) {
+                                    ContinueButton { workspace.continueRunning(target, in: barrack) }
+                                }
                             }
                         }
                     }

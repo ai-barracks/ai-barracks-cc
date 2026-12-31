@@ -193,6 +193,8 @@ enum CriteriaCatalog {
               requires: ["WH-01a", "WH-01b", "WH-01c", "WH-01d", "WH-01e"]),
         .init(id: "CX-01", title: "에이전트의 문맥 크기 · 쉰 시간: 대화 기록의 끝만, 본 대화의 마지막 요청, 모르면 비움", blocking: false,
               requires: ["CX-01a", "CX-01b", "CX-01c", "CX-01d", "CX-01e", "CX-01f", "CX-01g", "CX-01h"]),
+        .init(id: "CX-02", title: "이어받아 새로 시작: 쉬는 에이전트에만, 시트만 열고 지금 대화는 그대로, E1 기록과 구분", blocking: false,
+              requires: ["CX-02a", "CX-02b", "CX-02c", "CX-02d"]),
         .init(id: "TU-01", title: "토큰 사용량(aib 1.19 usage): 배럭별 비교, 옛 aib·실패·시간 초과", blocking: false, requires: ["TU-01a", "TU-01b", "TU-01c"]),
     ]
 

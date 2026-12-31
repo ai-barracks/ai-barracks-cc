@@ -36,12 +36,14 @@ enum HandoffLog {
         let client: String
         let app: String
         let aib: String?
+        /// Left out for History › Continue, which experiment E1 judges.
+        let from: String?
     }
 
-    static func line(_ choice: Choice, phase: String, sessionID: String, client: String, app: String, aib: String?,
+    static func line(_ choice: Choice, phase: String, target: HandoffTarget, app: String, aib: String?,
                      now: Date = Date()) -> String {
         let entry = Entry(ts: ISO8601DateFormatter().string(from: now), choice: choice.rawValue, phase: phase,
-                          src: sessionID, client: client, app: app, aib: aib)
+                          src: target.sessionID, client: target.client, app: app, aib: aib, from: target.isRunning ? "running" : nil)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         return (try? encoder.encode(entry)).flatMap { String(data: $0, encoding: .utf8) } ?? ""

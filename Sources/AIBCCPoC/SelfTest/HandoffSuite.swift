@@ -146,14 +146,14 @@ struct HandoffSuite {
         let start = ContinuousClock.now
         var failures: [String] = []
         let now = Date(timeIntervalSince1970: 1_797_000_000)
-        let line = HandoffLog.line(.cancel, phase: "ready", sessionID: "claude-20261210-1", client: "codex", app: "2.5.2", aib: "1.7.2", now: now)
+        let line = HandoffLog.line(.cancel, phase: "ready", target: HandoffTarget(sessionID: "claude-20261210-1", client: "codex"), app: "2.5.2", aib: "1.7.2", now: now)
         let object = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: String] ?? [:]
         if Set(object.keys) != ["ts", "event", "choice", "phase", "src", "client", "app", "aib"] { failures.append("keys \(object.keys.sorted())") }
         if object["event"] != "continue" || object["choice"] != "cancel" || object["phase"] != "ready" || object["src"] != "claude-20261210-1"
             || object["client"] != "codex" || object["app"] != "2.5.2" || object["aib"] != "1.7.2" { failures.append("values \(line)") }
         if object["ts"]?.range(of: #"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"#, options: .regularExpression) == nil { failures.append("ts \(object["ts"] ?? "nil")") }
         if line.contains("\n") || line.contains("/") { failures.append("one line, no paths: \(line)") }
-        let noAib = HandoffLog.line(.legacy, phase: "unsupported", sessionID: "s", client: "claude", app: "dev", aib: nil, now: now)
+        let noAib = HandoffLog.line(.legacy, phase: "unsupported", target: HandoffTarget(sessionID: "s", client: "claude"), app: "dev", aib: nil, now: now)
         if noAib.contains("\"aib\"") || !noAib.contains("\"choice\":\"legacy\"") { failures.append("unknown aib omitted: \(noAib)") }
         for (phase, name) in [(HandoffSheet.Phase.loading, "loading"), (.unsupported, "unsupported"), (.failed("x"), "failed")] where phase.name != name {
             failures.append("phase \(name)")

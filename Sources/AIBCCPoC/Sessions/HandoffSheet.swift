@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// Which session to continue with which agent (the History Continue menu).
+/// Which session to continue with which agent (the History Continue menu, or
+/// "이어받아 새로 시작" of a running one).
 struct HandoffTarget: Identifiable, Equatable {
     let sessionID: String
     let client: String
+    /// Its conversation is still open in a terminal.
+    var isRunning = false
     var id: String { sessionID + "|" + client }
     /// nil: a client the app no longer starts (Gemini).
     var agent: AgentClient? { AgentClient(rawValue: client).flatMap { AgentClient.agents.contains($0) ? $0 : nil } }
@@ -51,6 +54,10 @@ struct HandoffSheet: View {
         VStack(alignment: .leading, spacing: Tokens.Spacing.m) {
             Text("이어가기: \(target.client)").font(Tokens.Font.title)
             Text(target.sessionID).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary).lineLimit(1)
+            if target.isRunning {
+                Text(HandoffTarget.runningNote).font(Tokens.Font.meta).foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             content
             if let agent = target.agent {
                 LaunchOptionsView(client: agent, approval: ApprovalCache.shared.approval(barrackPath: barrack), options: $options)
@@ -163,8 +170,8 @@ struct HandoffSheet: View {
     private func record(_ choice: HandoffLog.Choice) {
         guard !logged else { return }
         logged = true
-        let line = HandoffLog.line(choice, phase: phase.name, sessionID: target.sessionID, client: target.client,
-                                   app: HandoffLog.appVersion, aib: AibUpdate.shared.installed?.description)
+        let line = HandoffLog.line(choice, phase: phase.name, target: target, app: HandoffLog.appVersion,
+                                   aib: AibUpdate.shared.installed?.description)
         let barrack = barrack
         Task.detached(priority: .utility) { HandoffLog.append(line, barrack: barrack) }  // file work off the main actor
     }

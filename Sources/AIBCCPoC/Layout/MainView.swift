@@ -53,6 +53,9 @@ struct MainView: View {
         }
         .overlay(alignment: .topTrailing) { ToastStack(workspace: workspace) }
         .sheet(item: $workspace.quickCommandDraft) { draft in QuickCommandSheet(workspace: workspace, draft: draft) }
+        .sheet(item: $workspace.continueRequest) { request in
+            HandoffSheet(workspace: workspace, target: request.target, barrack: request.barrack)
+        }
         .modifier(QuickCommandPrompts(workspace: workspace))
         .modifier(CloseRequestDialog(workspace: workspace))
         .modifier(UpdatePrompt())
